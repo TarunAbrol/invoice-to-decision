@@ -12,6 +12,11 @@
 # passed_eval:  date this model last scored 9/9 decisions and 0 false approvals on the Accuracy tab; empty = not yet tested.
 #               Only models with a passed_eval date appear in the main picker on the public app.
 # `verified = false` means the model id, capabilities and prices still need checking against official docs.
+#
+# Optional, openai_compatible only:
+# structured_output: "json_schema" (default) or "json_object" for servers without JSON Schema support;
+#                    with json_object the schema is written into the prompt instead.
+# request_params:    extra arguments passed to the SDK call as they are (e.g. OpenRouter routing options).
 
 [[model]]
 id = "claude-haiku"
@@ -49,21 +54,21 @@ passed_eval = ""
 
 [[model]]
 id = "gemini-flash"
-label = "Gemini Flash"
+label = "Gemini 3.5 Flash-Lite"
 family = "Gemini"
 provider = "gemini"
-model = "gemini-3.8-flash"          # confirm the current Flash model id on ai.google.dev
+model = "gemini-3.5-flash-lite"
 api_key_env = "GEMINI_API_KEY"
 pdf_input = true
 image_input = true
-input_price_per_mtok = 0.0          # fill in from ai.google.dev/pricing (paid tier); free tier has low rate limits
-output_price_per_mtok = 0.0
-prices_checked = ""
+input_price_per_mtok = 0.30         # paid tier; the free tier costs nothing but has low daily limits
+output_price_per_mtok = 2.50
+prices_checked = "2026-12-14"
 source = "https://ai.google.dev/gemini-api/docs/pricing"
 free_tier = true
 notes = "Free tier available with low rate limits; free-tier data may be used to improve Google's products. Fine for fictional demo invoices."
 enabled = true
-verified = false
+verified = true
 passed_eval = ""
 
 [[model]]
@@ -72,73 +77,77 @@ label = "DeepSeek Flash"
 family = "DeepSeek"
 provider = "openai_compatible"
 base_url = "https://api.deepseek.com"
-model = "deepseek-flash"            # confirm on api-docs.deepseek.com, including whether this id accepts images
+model = "deepseek-flash"
 api_key_env = "DEEPSEEK_API_KEY"
 pdf_input = false
 image_input = true
-input_price_per_mtok = 0.0
-output_price_per_mtok = 0.0
-prices_checked = ""
-source = "https://api-docs.deepseek.com"
+structured_output = "json_object"   # DeepSeek offers JSON mode but not JSON Schema
+input_price_per_mtok = 0.30         # peak-hour prices; off-peak is cheaper
+output_price_per_mtok = 1.20
+prices_checked = "2026-12-14"
+source = "https://api-docs.deepseek.com/quick_start/pricing"
 enabled = true
-verified = false
+verified = true
 passed_eval = ""
 
 [[model]]
 id = "openai-mini"
-label = "OpenAI (small model)"
+label = "GPT-6 Luna"
 family = "OpenAI"
 provider = "openai_compatible"
 base_url = "https://api.openai.com/v1"
-model = ""                          # pick the current low-cost vision model id from platform.openai.com/docs/models
+model = "gpt-6-luna"
 api_key_env = "OPENAI_API_KEY"
 pdf_input = false
 image_input = true
-input_price_per_mtok = 0.0
-output_price_per_mtok = 0.0
-prices_checked = ""
+input_price_per_mtok = 0.10
+output_price_per_mtok = 0.50
+prices_checked = "2026-12-14"
 source = "https://platform.openai.com/docs/pricing"
 enabled = true
-verified = false
+verified = true
 passed_eval = ""
 
 [[model]]
 id = "openrouter-gpt"
-label = "OpenAI via OpenRouter"
+label = "GPT-6 Luna via OpenRouter"
 family = "OpenAI"
 provider = "openai_compatible"
 base_url = "https://openrouter.ai/api/v1"
-model = ""                          # e.g. an "openai/..." vision model id from openrouter.ai/models
+model = "openai/gpt-6-luna"
 api_key_env = "OPENROUTER_API_KEY"
 pdf_input = false
 image_input = true
-input_price_per_mtok = 0.0
-output_price_per_mtok = 0.0
-prices_checked = ""
-source = "https://openrouter.ai/models"
+input_price_per_mtok = 0.10
+output_price_per_mtok = 0.50
+prices_checked = "2026-12-14"
+source = "https://openrouter.ai/openai/gpt-6-luna"
 notes = "One OpenRouter key reaches models from many providers; useful when you don't want a separate account per provider."
+# Route only to endpoints that honour the JSON schema, instead of ones that would silently ignore it.
+request_params = { extra_body = { provider = { require_parameters = true } } }
 enabled = true
-verified = false
+verified = true
 passed_eval = ""
 
 [[model]]
 id = "openrouter-free"
-label = "Free model via OpenRouter"
+label = "Nemotron 3.5 Super VL (free, via OpenRouter)"
 family = "Free models"
 provider = "openai_compatible"
 base_url = "https://openrouter.ai/api/v1"
-model = ""                          # a vision-capable model id ending in ":free" from openrouter.ai/models
+model = "nvidia/nemotron-3.5-super-vl:free"
 api_key_env = "OPENROUTER_API_KEY"
 pdf_input = false
 image_input = true
+structured_output = "json_object"   # free endpoints vary in JSON Schema support; the schema goes in the prompt
 input_price_per_mtok = 0.0
 output_price_per_mtok = 0.0
-prices_checked = ""
-source = "https://openrouter.ai/models"
+prices_checked = "2026-12-14"
+source = "https://openrouter.ai/nvidia/nemotron-3.5-super-vl:free"
 notes = "Free (:free) models are rate-limited per account per day; free models come and go, so re-check the id."
 free_tier = true
 enabled = true
-verified = false
+verified = true
 passed_eval = ""
 
 [[model]]

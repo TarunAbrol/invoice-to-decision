@@ -16,7 +16,7 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M0 | Setup | done (baseline ALL AS EXPECTED; repo on GitHub) |
 | M1 | Tests 1-6 | done (`pytest`: 24 passed) |
 | M2 | Cross-check change, AI layer, Anthropic, picker, cache, cost, limits | done (needs an Anthropic key to confirm 9/9 live) |
-| M3 | Gemini + OpenAI-compatible providers, grouped picker, compare mode | in progress |
+| M3 | Gemini + OpenAI-compatible providers, grouped picker, compare mode | in progress (providers + catalogue done) |
 | M4 | Per-visitor workspaces | not started |
 | M5 | Work queue | not started |
 | M6 | Accuracy tab + CLI | not started |
@@ -25,7 +25,7 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M8 | Polish + README | not started |
 
 ## Next
-- M3: Gemini and OpenAI-compatible providers, verified catalogue entries, compare mode.
+- M3: grouped picker badges, quota notices in the UI, compare mode (several models on one invoice).
 
 ## Notes
 - Sample 12 (phone photo) gave HOLD with Tesseract 5.4: OCR read the GSTIN's "06" as "OB". GSTIN repair now
@@ -37,6 +37,12 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
   not forced tool use (Sonnet 5.5 rejects forced tool use).
 - With Tesseract 5.4, OCR of sample 12 reads the invoice number as "DpOS/..." and the total as "71 ,980", so
   even a perfect AI reader disagrees with the rules reader there and the invoice goes to REVIEW (safe).
+
+- Catalogue entries checked against provider docs on 2026-12-14 (`verified = true`, prices filled):
+  Gemini 3.5 Flash-Lite, DeepSeek Flash (JSON mode, peak prices), GPT-6 Luna (OpenAI and via OpenRouter),
+  Nemotron 3.5 Super VL (free, via OpenRouter). Gemini uses `response_json_schema` so every provider shares
+  one schema. OpenAI-compatible servers that reject JSON Schema get one retry in JSON mode with the schema
+  in the prompt. HTTP 402 (out of credit) counts as a quota error, like 429.
 
 ## Open questions for the owner
 - Which AI keys will be available (Anthropic at minimum)?

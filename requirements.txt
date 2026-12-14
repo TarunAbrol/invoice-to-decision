@@ -5,6 +5,8 @@ pypdfium2>=4.30
 pytesseract>=0.3.10
 Pillow>=10.0
 anthropic>=2.20
+google-genai>=3.9
+openai>=3.68
 pydantic>=2.7
 # only needed to regenerate the demo invoices (tools/make_invoices.py)
 reportlab>=4.0

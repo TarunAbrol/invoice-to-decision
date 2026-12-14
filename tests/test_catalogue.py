@@ -85,3 +85,20 @@ def test_default_model_prefers_setting_then_claude_haiku(monkeypatch):
 def test_no_default_model_when_nothing_is_listed(monkeypatch):
     monkeypatch.setattr(catalogue, "load_catalogue", lambda path=None: [])
     assert catalogue.default_model_id() is None
+
+
+def test_shipped_catalogue_loads_every_block_and_every_usable_entry_is_checked():
+    import tomllib
+
+    with open(catalogue.CATALOGUE_PATH, "rb") as f:
+        blocks = tomllib.load(f)["model"]
+    specs = catalogue.load_catalogue()
+    assert len(specs) == len(blocks)                     # nothing skipped by a typo
+    for spec in specs:
+        if spec.enabled and spec.model:                  # could be offered to visitors once its key is set
+            assert spec.verified and spec.prices_checked, f"{spec.id} needs checking against the provider's docs"
+
+
+def test_shipped_catalogue_passes_nested_request_params_through():
+    spec = next(s for s in catalogue.load_catalogue() if s.id == "openrouter-gpt")
+    assert spec.request_params == {"extra_body": {"provider": {"require_parameters": True}}}
