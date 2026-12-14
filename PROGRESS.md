@@ -21,11 +21,12 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M5 | Work queue | done (03 then 04, approve partial: PO-2026-0150 shows ₹0 remaining) |
 | M6 | Accuracy tab + CLI | done (rules reader: 10/13, 0 false approvals, 92% fields) |
 | M6b | AI email drafts + AI PO suggestions | done (fact check, rules-checked suggestions, Accept suggestion) |
-| M7 | GitHub, Actions, Streamlit Cloud | not started |
+| M7 | GitHub, Actions, Streamlit Cloud | done on our side (Actions runs pytest + run_all on every push); deploy is the owner's sign-in |
 | M8 | Polish + README | not started |
 
 ## Next
-- M7: GitHub Actions test workflow, then Streamlit Community Cloud deploy steps for the owner.
+- M8: How it works tab, dashboard KPIs, DEMO_TODAY, README, phone-width check, screenshot.
+- Owner: deploy on Streamlit Community Cloud (steps below), then check the live app.
 
 ## Notes
 - Sample 12 (phone photo) gave HOLD with Tesseract 5.4: OCR read the GSTIN's "06" as "OB". GSTIN repair now
@@ -64,6 +65,19 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
   anywhere (template email only, no suggestion). A PO is suggested only when the missing PO is the one
   thing stopping an invoice, and Accept suggestion re-runs the PO and amount checks before approving.
   Helper calls count against the daily AI limit. The Accuracy tab scores them as extra checks.
+
+## Deploy steps for the owner (Streamlit Community Cloud)
+1. share.streamlit.io → sign in with the TarunAbrol GitHub account → **Create app** → repo
+   `TarunAbrol/invoice-to-decision`, branch `main`, main file `app.py`, subdomain `invoice-to-decision`.
+2. **Advanced settings**: choose **Python 3.12** (Community Cloud defaults to a newer Python; the version
+   can't be changed after deploying without redeploying), and paste the secrets as TOML:
+   `ANTHROPIC_API_KEY`, optional `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`,
+   `AI_DEFAULT_MODEL = "claude-haiku"`, `AI_DAILY_LIMIT = "200"`, `DEMO_TODAY = "2026-12-12"`, optional
+   `UPLOAD_PASSCODE`.
+3. Deploy. If the build fails at the apt step, empty `packages.txt` temporarily (scans then need an AI reader).
+4. On the live app: Accuracy tab → evaluate each model with a key; for each that scores 9/9 core and 0 false
+   approvals, set its `passed_eval` date in `config/models.toml` and push (visitors only see tested models).
+5. Process 01 → 13 on a fresh workspace and resolve one queue item.
 
 ## Open questions for the owner
 - Which AI keys will be available (Anthropic at minimum)?

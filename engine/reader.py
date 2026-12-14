@@ -3,7 +3,8 @@
 Clean PDFs have a text layer, so we read it directly (fast, exact).
 Scanned PDFs have no text layer, so we render each page to an image and OCR it.
 We record which method was used, because a scanned read is less trustworthy
-and the decision engine takes that into account.
+and the decision engine takes that into account. OCR takes seconds per page, so
+the last few scans' page images and OCR text are kept in memory for repeat reads.
 """
 from __future__ import annotations
 
@@ -12,12 +13,15 @@ import io
 import shutil
 import subprocess
 import tempfile
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pdfplumber
 
 MIN_TEXT_CHARS = 40  # below this, treat the page as scanned
+SCANS_KEPT = 8       # scans whose page images and OCR text stay in memory
 
 # Windows installers put Tesseract here without always adding it to PATH.
 TESSERACT_FALLBACK_PATHS = [Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
@@ -110,6 +114,35 @@ def _ocr(png_pages: list[bytes]) -> tuple[str, float | None]:
     return "\n".join(texts), conf
 
 
+_scans: OrderedDict[tuple, tuple] = OrderedDict()
+_scans_lock = threading.Lock()
+
+
+def forget_scans() -> None:
+    with _scans_lock:
+        _scans.clear()
+
+
+def _render_and_ocr(file_hash: str, pdf_bytes: bytes) -> tuple[list[bytes], str, float | None]:
+    """Page images, OCR text and OCR confidence of a scan. The same scan is often read several times (an AI
+    pre-read, compare mode, evaluations), so recent results are reused. The key includes which Tesseract is
+    installed, so a server without OCR never gets text it could not have read."""
+    key = (file_hash, find_tesseract())
+    with _scans_lock:
+        hit = _scans.get(key)
+        if hit:
+            _scans.move_to_end(key)
+    if hit is None:
+        images = render_pages(pdf_bytes)
+        hit = (tuple(images), *_ocr(images))
+        with _scans_lock:
+            _scans[key] = hit
+            while len(_scans) > SCANS_KEPT:
+                _scans.popitem(last=False)
+    images, text, conf = hit
+    return list(images), text, conf
+
+
 def read_pdf(pdf_bytes: bytes) -> ReadResult:
     h = file_sha256(pdf_bytes)
     try:
@@ -125,8 +158,7 @@ def read_pdf(pdf_bytes: bytes) -> ReadResult:
         return ReadResult(text=text, method="text-layer", pages=pages, file_hash=h)
 
     # Scanned: render and OCR. Keep the images so an LLM with vision can read them too.
-    images = render_pages(pdf_bytes)
-    ocr_text, conf = _ocr(images)
+    images, ocr_text, conf = _render_and_ocr(h, pdf_bytes)
     notes = []
     if not ocr_text.strip():
         notes.append("No text layer and OCR unavailable or empty.")
