@@ -14,7 +14,7 @@ from engine.config import Policy
 from engine.reader import ocr_available
 from ui import picker, state, theme
 from ui.components import footer, header
-from ui.tabs import dashboard, master, process
+from ui.tabs import accuracy, dashboard, master, process
 from ui.tabs import queue as queue_tab
 
 st.set_page_config(page_title="Invoice to Decision", page_icon=":material/receipt_long:", layout="wide")
@@ -51,13 +51,16 @@ policy, pace = sidebar()
 header(picker.reader_label(picker.selected_model_id()), ocr_ok=ocr_available())
 # Tab labels stay fixed: Streamlit tracks the open tab by its label, so a changing count would jump the
 # visitor back to the first tab after every action. The queue tab shows its own counts.
-tab_process, tab_queue, tab_dashboard, tab_master = st.tabs(["Process invoice", "Work queue", "Dashboard", "Master data"])
+tab_process, tab_queue, tab_dashboard, tab_accuracy, tab_master = st.tabs(
+    ["Process invoice", "Work queue", "Dashboard", "Accuracy", "Master data"])
 with tab_process:
     process.render(db, policy, pace)
 with tab_queue:
     queue_tab.render(db)
 with tab_dashboard:
     dashboard.render(db)
+with tab_accuracy:
+    accuracy.render()
 with tab_master:
     master.render(db)
 footer()

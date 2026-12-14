@@ -1,0 +1,139 @@
+"""The accuracy evaluation: 13 labelled samples, scored per decision and per field, per reader."""
+import pytest
+
+from engine import evaluate, shared
+from engine.ai.base import AIQuotaError
+
+from conftest import EXPECTED, golden, requires_tesseract
+
+
+def scores(got_overrides=None, golden_overrides=None):
+    want = {**golden("01_apex_clean_po_match.pdf"), **(golden_overrides or {})}
+    got = {**golden("01_apex_clean_po_match.pdf"), **(got_overrides or {})}
+    return evaluate.score_fields(got, want)
+
+
+def test_score_fields_covers_the_15_fields():
+    result = scores()
+    assert set(result) == set(evaluate.FIELD_NAMES) and len(result) == 15
+    assert all(result.values())
+
+
+def test_amounts_count_as_right_within_one_rupee():
+    assert scores({"total": 295000.9})["total"]
+    assert not scores({"total": 295001.5})["total"]
+    assert not scores({"subtotal": None})["subtotal"]
+
+
+def test_vendor_name_ignores_case_and_punctuation():
+    assert scores({"vendor_name": "APEX PACKAGING SOLUTIONS PVT. LTD."})["vendor_name"]
+    assert not scores({"vendor_name": "Apex Packaging"})["vendor_name"]
+
+
+def test_po_number_is_compared_after_normalising_and_null_equals_null():
+    assert scores({"po_number": "PO/2026/0141"})["po_number"]
+    assert scores({"po_number": None}, {"po_number": None})["po_number"]
+    assert not scores({"po_number": None})["po_number"]
+
+
+def test_invoice_number_must_match_exactly():
+    assert not scores({"invoice_number": "APX 0057"})["invoice_number"]
+
+
+def test_line_items_are_scored_by_count_and_flags_by_value():
+    assert not scores({"line_items": []})["line_items"]
+    assert scores({"bank_change_notice": None})["bank_change_notice"]      # missing flag = not printed
+    assert not scores({"tax_inclusive": True})["tax_inclusive"]
+
+
+def test_golden_fields_through_the_pipeline_give_13_of_13():
+    ev = evaluate.evaluate(None, inject_golden=True)
+    s = ev["summary"]
+    assert (s["correct_core"], s["n_core"], s["correct_unseen"], s["n_unseen"]) == (9, 9, 4, 4)
+    assert (s["correct_total"], s["n_total"], s["false_approvals"]) == (13, 13, 0)
+    assert s["field_accuracy"] == pytest.approx(1.0)
+    assert shared.latest_eval("none") is None                  # a test hook: never saved as the rules reader's score
+
+
+@requires_tesseract
+def test_rules_reader_scores_10_of_13_with_no_false_approvals():
+    ev = evaluate.evaluate(None)
+    s = ev["summary"]
+    assert (s["correct_total"], s["false_approvals"]) == (10, 0)
+    assert {r["file"]: r["actual"] for r in ev["results"]} == \
+        {file: r["expected_decision_rules_only"] for file, r in EXPECTED.items()}
+    assert s["cost_per_invoice"] is None
+    assert shared.latest_eval("none")["correct_total"] == 10
+
+
+def test_ai_reader_evaluation_is_saved_with_time_tokens_and_cost(fake_model):
+    ev = evaluate.evaluate("fake")
+    s = ev["summary"]
+    assert_perfect_reader_score(ev)
+    assert (s["input_tokens_per_invoice"], s["output_tokens_per_invoice"]) == (1500, 300)
+    assert s["cost_per_invoice"] == pytest.approx(1500 * 0.10 / 1e6 + 300 * 0.50 / 1e6)
+    assert s["cost_per_1000"] == pytest.approx(s["cost_per_invoice"] * 1000)
+    assert s["median_seconds"] >= 0 and s["max_seconds"] >= s["median_seconds"]
+    saved = shared.latest_eval("fake")
+    assert saved["correct_total"] == s["correct_total"]
+    assert evaluate.history()[0]["reader"] == "fake"
+
+
+def test_cached_evaluation_still_reports_the_cost_of_a_real_read(fake_model):
+    evaluate.evaluate("fake")
+    again = evaluate.evaluate("fake", allow_cache=True)
+    assert again["summary"]["cost_per_invoice"] > 0
+    assert sum(len(r.requests) for r in fake_model["readers"]) == 13     # second run came from the cache
+
+
+def test_rate_limits_wait_and_retry_instead_of_falling_back(fake_model, monkeypatch):
+    waits = []
+
+    def fake_sleep(seconds):          # the first read is rate-limited; after the wait the provider recovers
+        waits.append(seconds)
+        fake_model["error"] = None
+
+    fake_model["error"] = AIQuotaError("429 rate limited")
+    monkeypatch.setattr(evaluate.time, "sleep", fake_sleep)
+    ev = evaluate.evaluate("fake")
+    assert waits == [evaluate.RATE_LIMIT_WAITS[0]]
+    assert ev["summary"]["ai_fallbacks"] == 0
+    assert_perfect_reader_score(ev)
+
+
+def test_progress_is_reported_per_invoice():
+    seen = []
+    evaluate.evaluate(None, inject_golden=True, on_progress=lambda done, total, file: seen.append((done, total)))
+    assert seen[0] == (0, 13) and seen[-1] == (12, 13)
+
+
+def assert_perfect_reader_score(ev):
+    """A reader that returns the printed values: every familiar invoice right and no false approvals. Sample 12
+    (phone photo) may go to REVIEW instead of APPROVE: where Tesseract misreads its invoice number and total
+    (5.4 does), the rules reader's cross-check sees a disagreement and asks a person (SPEC §3). That is safe."""
+    s = ev["summary"]
+    assert (s["correct_core"], s["false_approvals"]) == (9, 0)
+    misses = {r["file"]: r["actual"] for r in ev["results"] if not r["correct"]}
+    assert misses in ({}, {"12_delta_phone_photo.pdf": "REVIEW"})
+
+
+def summary(**kw):
+    base = {"n_core": 9, "n_unseen": 4, "n_total": 13, "correct_core": 9, "correct_unseen": 4, "correct_total": 13,
+            "false_approvals": 0, "cost_per_invoice": None, "misses_to_person": 0}
+    return {**base, **kw}
+
+
+def test_plain_english_uses_the_measured_numbers():
+    evals = [{"reader": "none", "label": "Rules + OCR", "summary": summary(correct_unseen=1, correct_total=10,
+                                                                            misses_to_person=3)},
+             {"reader": "claude-haiku", "label": "Claude Haiku 5.5", "summary": summary(cost_per_invoice=0.00081)}]
+    assert evaluate.plain_english(evals) == (
+        "Rules alone handle all 9 familiar invoices but send 3 of the 4 unfamiliar ones to a person. "
+        "Claude Haiku 5.5 reads all 13 correctly at about $0.00081 per invoice.")
+
+
+def test_plain_english_calls_out_false_approvals():
+    evals = [{"reader": "x", "label": "Model X", "summary": summary(correct_total=11, false_approvals=1,
+                                                                    misses_to_person=1, cost_per_invoice=0.002)}]
+    assert evaluate.plain_english(evals) == (
+        "Model X gets 11 of 13 right at about $0.002 per invoice, but approved 1 invoice it should not have.")

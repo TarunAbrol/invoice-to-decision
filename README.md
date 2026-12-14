@@ -30,10 +30,18 @@ Optional, but recommended:
   - Windows: install the UB Mannheim build and add it to PATH.
   - Without Tesseract, scanned invoices still work when the LLM reader is on, because the model reads the page image.
 
-Check the engine from the command line (fresh database, all 9 demo invoices, expected decisions):
+Check the engine from the command line (fresh database, all 13 demo invoices, expected decisions):
 
 ```bash
 python run_all.py
+```
+
+Measure a reader's accuracy on the 13 labelled samples (decisions, false approvals, 15 fields, time and cost);
+the same numbers appear on the Accuracy tab:
+
+```bash
+python -m engine.evaluate --reader none           # rules + OCR only
+python -m engine.evaluate --reader claude-haiku   # any model id from config/models.toml whose key is set
 ```
 
 ## Put it online (Streamlit Community Cloud, free)

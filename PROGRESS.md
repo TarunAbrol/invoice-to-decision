@@ -19,14 +19,13 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M3 | Gemini + OpenAI-compatible providers, grouped picker, compare mode | done (live checks need keys) |
 | M4 | Per-visitor workspaces | done (each visitor's runs in `data/workspaces/<id>.db`, id in `?ws=`) |
 | M5 | Work queue | done (03 then 04, approve partial: PO-2026-0150 shows ₹0 remaining) |
-| M6 | Accuracy tab + CLI | not started |
+| M6 | Accuracy tab + CLI | done (rules reader: 10/13, 0 false approvals, 92% fields) |
 | M6b | AI email drafts + AI PO suggestions | not started |
 | M7 | GitHub, Actions, Streamlit Cloud | not started |
 | M8 | Polish + README | not started |
 
 ## Next
-- M6: Accuracy tab and `python -m engine.evaluate --reader <id>` (decision and field accuracy, false approvals,
-  time and cost per reader).
+- M6b: AI-drafted vendor emails (fact-checked) and AI-suggested POs for a person to accept.
 
 ## Notes
 - Sample 12 (phone photo) gave HOLD with Tesseract 5.4: OCR read the GSTIN's "06" as "OB". GSTIN repair now
@@ -54,6 +53,12 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 - Work queue: `engine/queue.py` + `ui/tabs/queue.py`. One transaction per action; an item can only be closed
   once, even if a form is submitted twice. Workspaces created before M5 get the new column on open.
 - Tab labels stay fixed (no count in "Work queue"): Streamlit tracks the open tab by its label.
+
+- Accuracy: `engine/evaluate.py` (CLI `python -m engine.evaluate --reader none|<model id>`) and the Accuracy tab.
+  Evaluations are saved in `data/shared.db` and feed the picker's "Tested n/13" badges. After a model scores
+  9/9 core and 0 false approvals, set its `passed_eval` date in `config/models.toml` so visitors see it.
+- On this laptop (Tesseract 5.4) a perfect AI reader scores 12/13: OCR misreads sample 12's number and total,
+  the cross-check sees a disagreement and sends it to REVIEW (safe). Other OCR builds may give 13/13.
 
 ## Open questions for the owner
 - Which AI keys will be available (Anthropic at minimum)?

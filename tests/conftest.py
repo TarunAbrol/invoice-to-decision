@@ -24,13 +24,9 @@ requires_tesseract = pytest.mark.skipif(not reader.ocr_available(), reason="Tess
 
 def golden(file: str) -> dict:
     """The printed values of one sample, in the engine's field-dict shape (PO key renamed, rates as fractions)."""
-    f = copy.deepcopy(GOLDEN[file]["fields"])
-    f["po_number"] = f.pop("po_number_printed", None)
-    for t in f["tax_lines"]:
-        t["rate"] = t["rate"] / 100 if t.get("rate") is not None else None
-    f["vendor_gstin_repaired"] = False
-    f["source"] = "golden"
-    return f
+    from engine.evaluate import golden_fields
+
+    return golden_fields(file)
 
 
 def pdf(file: str) -> bytes:

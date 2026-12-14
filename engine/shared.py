@@ -7,8 +7,10 @@ eval_runs   = accuracy evaluations, one row per reader per run.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime
 
 from .config import DATA
 
@@ -40,9 +42,22 @@ def connect():
 
 def latest_eval(reader: str) -> dict | None:
     """Summary of the most recent accuracy evaluation of one reader ('none' = rules reader), or None."""
-    import json
-
     with connect() as c:
         row = c.execute("SELECT summary_json FROM eval_runs WHERE reader = ? ORDER BY id DESC LIMIT 1",
                         (reader,)).fetchone()
     return json.loads(row["summary_json"]) if row else None
+
+
+def save_eval(reader: str, summary: dict, results: list[dict]) -> None:
+    """Keep one accuracy evaluation (the picker's badges and the Accuracy tab's history read these)."""
+    with connect() as c:
+        c.execute("INSERT INTO eval_runs (reader, started_at, summary_json, results_json) VALUES (?,?,?,?)",
+                  (reader, datetime.now().isoformat(timespec="seconds"), json.dumps(summary), json.dumps(results)))
+
+
+def eval_runs(limit: int = 50) -> list[dict]:
+    """The most recent evaluations, newest first, with summary and per-invoice results decoded."""
+    with connect() as c:
+        rows = c.execute("SELECT * FROM eval_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [{"id": r["id"], "reader": r["reader"], "started_at": r["started_at"],
+             "summary": json.loads(r["summary_json"]), "results": json.loads(r["results_json"])} for r in rows]
