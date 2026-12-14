@@ -27,9 +27,15 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 ## Next
 - Owner (done 2026-12-14): `OPENROUTER_API_KEY`, `DEMO_TODAY`, `AI_DAILY_LIMIT = "40"` and `SHOW_UNTESTED = "true"`
   are set in Streamlit Secrets.
-- Owner: on the live Accuracy tab, test the four free models (at most two a day: each test uses about 18 of the
-  account's 50 free requests). Then set `passed_eval` for each that scores 9/9 core and 0 false approvals, set
-  `AI_DEFAULT_MODEL` to the best one, and remove `SHOW_UNTESTED`.
+- Live Accuracy tab, 2026-12-14: Muse Ember 1.1 passed (9/9 core, 12/13, 0 false approvals, 99% fields,
+  7.5 s median) and is marked `passed_eval`. Nemotron scored 8/9 core (fails the bar; 20 s median). Both Gemma
+  runs came after the day's free requests were used up, so every read fell back to the rules reader: their
+  10/13 is the rules reader's score, not theirs.
+- Owner: in Streamlit Secrets set `AI_DEFAULT_MODEL = "openrouter-muse-ember"` and remove `SHOW_UNTESTED`;
+  reboot the app (Manage app → ⋮ → Reboot) so it runs the latest engine code.
+- Owner, next day: re-test Gemma 4 31B, then Gemma 4 26B, as the first tests of the day (free requests reset at
+  00:00 UTC). An evaluation where reads fell back must show the "not saved" warning; if it doesn't, the live app
+  is still running old code.
 - With keys: evaluate each AI model on the Accuracy tab, set `passed_eval` for those that pass, and add their
   rows to the README accuracy table.
 

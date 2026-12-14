@@ -172,3 +172,12 @@ def test_free_models_ask_for_the_strictest_json_they_support_and_refuse_endpoint
         spec = specs[model_id]
         assert (spec.model, spec.structured_output) == (model, structured_output)
         assert spec.request_params == {"extra_body": {"provider": {"require_parameters": True}}}
+
+
+def test_visitors_see_only_the_free_model_that_passed_the_accuracy_test(monkeypatch):
+    # Live evaluation 2026-12-14: Muse Ember 9/9 core, 12/13, 0 false approvals; Nemotron 8/9 core (fails the bar);
+    # the Gemma runs fell back to the rules reader after the day's free requests ran out, so they are untested.
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    assert [m.id for m in catalogue.listed_models()] == ["openrouter-muse-ember"]
+    monkeypatch.setenv("AI_DEFAULT_MODEL", "openrouter-muse-ember")
+    assert catalogue.default_model_id() == "openrouter-muse-ember"
