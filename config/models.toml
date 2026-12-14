@@ -1,0 +1,160 @@
+# AI models the invoice reader can use. One [[model]] block per option.
+# The app lists a model in the "AI reader" menu only if `enabled = true` and its API key is set.
+# Adding a new model = adding a block here. No code changes, unless it needs a new `provider` type.
+#
+# provider:     anthropic | gemini | openai_compatible   (openai_compatible covers DeepSeek, OpenRouter, Groq, Ollama and most others)
+# pdf_input:    the API accepts the PDF file itself
+# image_input:  the API accepts page images (used for scans when pdf_input is false)
+#               If both are false, the model gets the text layer / OCR text only.
+# Prices are USD per million tokens. Re-check them on the provider's pricing page and update `prices_checked`.
+# family:       the group the model is listed under in the picker (Claude, Gemini, OpenAI, DeepSeek, Free models, Local)
+# free_tier:    true if the model can be used without paying (with rate limits)
+# passed_eval:  date this model last scored 9/9 decisions and 0 false approvals on the Accuracy tab; empty = not yet tested.
+#               Only models with a passed_eval date appear in the main picker on the public app.
+# `verified = false` means the model id, capabilities and prices still need checking against official docs.
+
+[[model]]
+id = "claude-haiku"
+label = "Claude Haiku 5.5"
+family = "Claude"
+provider = "anthropic"
+model = "claude-haiku-5-5"
+api_key_env = "ANTHROPIC_API_KEY"
+pdf_input = true
+image_input = true
+input_price_per_mtok = 0.10
+output_price_per_mtok = 0.50
+prices_checked = "2026-12-13"
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+enabled = true
+verified = true
+passed_eval = ""
+
+[[model]]
+id = "claude-sonnet"
+label = "Claude Sonnet 5.5"
+family = "Claude"
+provider = "anthropic"
+model = "claude-sonnet-5-5"
+api_key_env = "ANTHROPIC_API_KEY"
+pdf_input = true
+image_input = true
+input_price_per_mtok = 2.00
+output_price_per_mtok = 10.00
+prices_checked = "2026-12-13"
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+enabled = true
+verified = true
+passed_eval = ""
+
+[[model]]
+id = "gemini-flash"
+label = "Gemini Flash"
+family = "Gemini"
+provider = "gemini"
+model = "gemini-3.8-flash"          # confirm the current Flash model id on ai.google.dev
+api_key_env = "GEMINI_API_KEY"
+pdf_input = true
+image_input = true
+input_price_per_mtok = 0.0          # fill in from ai.google.dev/pricing (paid tier); free tier has low rate limits
+output_price_per_mtok = 0.0
+prices_checked = ""
+source = "https://ai.google.dev/gemini-api/docs/pricing"
+free_tier = true
+notes = "Free tier available with low rate limits; free-tier data may be used to improve Google's products. Fine for fictional demo invoices."
+enabled = true
+verified = false
+passed_eval = ""
+
+[[model]]
+id = "deepseek-flash"
+label = "DeepSeek Flash"
+family = "DeepSeek"
+provider = "openai_compatible"
+base_url = "https://api.deepseek.com"
+model = "deepseek-flash"            # confirm on api-docs.deepseek.com, including whether this id accepts images
+api_key_env = "DEEPSEEK_API_KEY"
+pdf_input = false
+image_input = true
+input_price_per_mtok = 0.0
+output_price_per_mtok = 0.0
+prices_checked = ""
+source = "https://api-docs.deepseek.com"
+enabled = true
+verified = false
+passed_eval = ""
+
+[[model]]
+id = "openai-mini"
+label = "OpenAI (small model)"
+family = "OpenAI"
+provider = "openai_compatible"
+base_url = "https://api.openai.com/v1"
+model = ""                          # pick the current low-cost vision model id from platform.openai.com/docs/models
+api_key_env = "OPENAI_API_KEY"
+pdf_input = false
+image_input = true
+input_price_per_mtok = 0.0
+output_price_per_mtok = 0.0
+prices_checked = ""
+source = "https://platform.openai.com/docs/pricing"
+enabled = true
+verified = false
+passed_eval = ""
+
+[[model]]
+id = "openrouter-gpt"
+label = "OpenAI via OpenRouter"
+family = "OpenAI"
+provider = "openai_compatible"
+base_url = "https://openrouter.ai/api/v1"
+model = ""                          # e.g. an "openai/..." vision model id from openrouter.ai/models
+api_key_env = "OPENROUTER_API_KEY"
+pdf_input = false
+image_input = true
+input_price_per_mtok = 0.0
+output_price_per_mtok = 0.0
+prices_checked = ""
+source = "https://openrouter.ai/models"
+notes = "One OpenRouter key reaches models from many providers; useful when you don't want a separate account per provider."
+enabled = true
+verified = false
+passed_eval = ""
+
+[[model]]
+id = "openrouter-free"
+label = "Free model via OpenRouter"
+family = "Free models"
+provider = "openai_compatible"
+base_url = "https://openrouter.ai/api/v1"
+model = ""                          # a vision-capable model id ending in ":free" from openrouter.ai/models
+api_key_env = "OPENROUTER_API_KEY"
+pdf_input = false
+image_input = true
+input_price_per_mtok = 0.0
+output_price_per_mtok = 0.0
+prices_checked = ""
+source = "https://openrouter.ai/models"
+notes = "Free (:free) models are rate-limited per account per day; free models come and go, so re-check the id."
+free_tier = true
+enabled = true
+verified = false
+passed_eval = ""
+
+[[model]]
+id = "ollama-local"
+label = "Local model (Ollama, laptop only)"
+family = "Local"
+provider = "openai_compatible"
+base_url = "http://localhost:11434/v1"
+model = ""                          # a local vision model you have pulled
+api_key_env = ""                    # no key needed; only works when running on your own computer
+pdf_input = false
+image_input = true
+input_price_per_mtok = 0.0
+output_price_per_mtok = 0.0
+prices_checked = ""
+source = "https://ollama.com"
+enabled = false
+verified = false
+passed_eval = ""

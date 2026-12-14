@@ -1,0 +1,13 @@
+po_number,vendor_id,po_date,description,amount_ex_tax,status
+PO-2026-0120,V001,2026-11-10,Corrugated shipping boxes (2000 units),100000,Closed
+PO-2026-0141,V001,2026-11-25,Corrugated shipping boxes (5000 units),250000,Open
+PO-2026-0148,V005,2026-11-28,Housekeeping services - December 2026,145000,Open
+PO-2026-0150,V002,2026-11-15,Line-haul freight Bengaluru-Delhi - Nov/Dec 2026,400000,Open
+PO-2026-0155,V003,2026-11-20,Laptop AMC (12 months) and on-site support,240000,Open
+PO-2026-0156,V003,2026-11-20,Cloud backup subscription (12 months),120000,Open
+PO-2026-0160,V006,2026-11-26,Printed catalogues for Q1 campaign,50000,Open
+PO-2026-0163,V004,2026-11-29,Ergonomic office chairs (12 units) with assembly,58400,Open
+PO-2026-0171,V004,2026-12-02,Stationery - Q1 stock,61000,Open
+PO-2026-0175,V007,2026-12-01,LED panel lights (40 units) - supply and installation,84000,Open
+PO-2026-0178,V008,2026-12-02,Office glass partitions - supply and installation,240000,Open
+PO-2026-0182,V006,2026-12-04,Letterheads and envelopes,30000,Open

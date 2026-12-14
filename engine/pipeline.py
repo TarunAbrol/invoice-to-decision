@@ -1,0 +1,230 @@
+"""The end-to-end process: PDF in, reasoned decision out, every stage logged.
+
+    read -> extract -> validate -> verify vendor -> duplicates -> match PO -> decide
+
+Call run(pdf_bytes, file_name, on_stage=callback). The callback receives an event when each
+stage starts and finishes, which is what drives the live run view in the app.
+"""
+from __future__ import annotations
+
+import time
+from datetime import date, datetime, timedelta
+
+from . import rules, store
+from .config import Policy
+from .extract import extract
+from .reader import read_pdf
+
+PRIORITY = {"HOLD": 4, "REJECT": 3, "REVIEW": 2, "APPROVE": 1}
+STAGES = ["Read document", "Extract fields", "Validate invoice", "Verify vendor & bank",
+          "Check duplicates", "Match purchase order", "Decide"]
+
+
+def _stage_status(checks):
+    acts = [c["action"] for c in checks if c["action"]]
+    if acts:
+        return max(acts, key=lambda a: PRIORITY[a])
+    return "warn" if any(c["outcome"] == "warn" for c in checks) else "ok"
+
+
+def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, on_stage=None, today: date | None = None) -> dict:
+    policy = policy or Policy()
+    store.ensure()
+    emit = on_stage or (lambda e: None)
+    t_run = time.perf_counter()
+    result = {"file_name": file_name, "checks": [], "stages": []}
+
+    def stage(idx, fn):
+        name = STAGES[idx]
+        started = datetime.now().isoformat(timespec="seconds")
+        emit({"idx": idx, "name": name, "state": "running"})
+        t0 = time.perf_counter()
+        summary, checks, detail = fn()
+        ms = int((time.perf_counter() - t0) * 1000)
+        status = _stage_status(checks) if checks else "ok"
+        ev = {"idx": idx, "name": name, "state": "done", "status": status, "ms": ms,
+              "summary": summary, "checks": checks, "detail": detail}
+        result["stages"].append(ev)
+        result["checks"] += checks
+        if run_id:
+            store.log_stage(run_id, idx, name, status, started, ms, summary, {"checks": checks, "detail": detail})
+        emit(ev)
+        return detail
+
+    # 1. read
+    run_id = None
+    rd = read_pdf(pdf_bytes)
+    run_id = store.start_run(file_name, rd.file_hash)
+    result["run_id"] = run_id
+
+    def s_read():
+        conf = f", OCR confidence {rd.ocr_confidence:.0%}" if rd.ocr_confidence is not None else ""
+        how = {"text-layer": "Read the PDF's text layer (exact)", "ocr": "No text layer: scanned image, read with OCR",
+               "none": "Could not read any text"}[rd.method]
+        checks = []
+        if rd.method == "none" and policy.use_llm and rd.images:
+            how = "No text layer and no OCR available: the LLM will read the page image directly"
+        elif rd.method == "none":
+            checks.append(rules.chk("read", "Readable", "fail", "No text found and no LLM to read the image. "
+                                    "Needs a person or a better scan.", "REVIEW"))
+        return (f"{how}{conf}. {rd.pages} page(s), {len(rd.text)} characters.", checks,
+                {"method": rd.method, "pages": rd.pages, "chars": len(rd.text), "ocr_confidence": rd.ocr_confidence,
+                 "file_hash": rd.file_hash[:16], "text": rd.text[:4000]})
+    stage(0, s_read)
+
+    # 2. extract
+    fields, meta = extract(rd.text, rd.images, policy.use_llm, policy.llm_model)
+    result["fields"] = fields
+
+    def s_extract():
+        checks = []
+        if meta.get("llm_error"):
+            checks.append(rules.chk("llm", "LLM reader", "warn", f"LLM unavailable ({meta['llm_error']}); used rules reader.", None))
+        if meta["disagreements"]:
+            checks.append(rules.chk("consensus", "Readers agree", "fail", "LLM and rules readers disagree on: "
+                                    + "; ".join(meta["disagreements"]) + ". A person should confirm.", "REVIEW"))
+        elif "llm" in meta["reader"]:
+            checks.append(rules.chk("consensus", "Readers agree", "pass", "LLM and rules readers agree on number, PO and amounts."))
+        n_found = sum(1 for k in ("invoice_number", "invoice_date", "po_number", "subtotal", "total", "vendor_gstin",
+                                  "bank_account") if fields.get(k))
+        return (f"Reader: {meta['reader']}. Found {n_found}/7 key fields and {len(fields.get('line_items') or [])} line item(s).",
+                checks, {"meta": meta, "fields": fields})
+    stage(1, s_extract)
+
+    # 3. validate
+    # If the two readers disagree, an arithmetic failure may be our misread, not the vendor's error:
+    # pass "uncertain" so validation flags it for review instead of rejecting the vendor's invoice.
+    trust = rd.method if not meta["disagreements"] else "uncertain"
+    stage(2, lambda: ("Arithmetic, GST, GSTIN and dates.", rules.validate(fields, trust, policy, today), {}))
+
+    # 4. vendor
+    vendors = store.vendors()
+    vendor_box = {}
+
+    def s_vendor():
+        v, checks = rules.verify_vendor(fields, vendors)
+        vendor_box["v"] = v
+        return ((f"{v['vendor_name']} ({v['vendor_id']})" if v else "Vendor not found in master."), checks,
+                {"vendor": v})
+    stage(3, s_vendor)
+    v = vendor_box.get("v")
+    result["vendor_name"] = v["vendor_name"] if v else fields.get("vendor_name")
+
+    # 5. duplicates
+    stage(4, lambda: ("Compared with the AP ledger (approved and paid invoices).",
+                      rules.check_duplicates(fields, v, store.ledger(), store.runs_with_hash(rd.file_hash), policy),
+                      {}))
+
+    # 6. PO
+    po_box = {}
+
+    def s_po():
+        po, checks, info = rules.match_po(fields, v, store.purchase_orders(), policy)
+        po_box["po"], po_box["info"] = po, info
+        return ((f"{po['po_number']} ({info['method']})" if po else "No PO matched."), checks, info)
+    stage(5, s_po)
+    po = po_box.get("po")
+    result["po_matched"] = po["po_number"] if po else None
+    result["po_info"] = po_box.get("info")
+
+    # 7. decide
+    def s_decide():
+        acts = [c for c in result["checks"] if c["action"]]
+        decision = max((c["action"] for c in acts), key=lambda a: PRIORITY[a], default="APPROVE")
+
+        # confidence in what we read
+        conf = 1.0
+        if rd.method != "text-layer":  # OCR or image-only reads are less certain than a text layer
+            conf *= 0.9
+        if fields.get("vendor_gstin_repaired"):
+            conf *= 0.95
+        if (po_box.get("info") or {}).get("method") == "inferred":
+            conf *= 0.9
+        if meta["disagreements"]:
+            conf *= 0.6
+        if decision == "APPROVE" and conf < 0.7:
+            decision = "REVIEW"
+            acts.append(rules.chk("conf", "Read confidence", "warn", f"Confidence {conf:.0%} is below 70%.", "REVIEW"))
+        level = "High" if conf >= 0.9 else "Medium" if conf >= 0.75 else "Low"
+
+        reasons = [c["message"] for c in acts if c["action"] == decision] or \
+                  [c["message"] for c in result["checks"] if c["outcome"] == "info"]
+        others = [c["message"] for c in acts if c["action"] != decision]
+        headline, next_action, message = _explain(decision, fields, v, po, po_box.get("info") or {}, acts)
+        result.update(decision=decision, confidence=round(conf, 2), confidence_level=level, reasons=reasons,
+                      other_flags=others, headline=headline, next_action=next_action, message=message)
+        if decision == "APPROVE" and v:
+            store.add_to_ledger({"vendor_id": v["vendor_id"], "invoice_number": fields.get("invoice_number"),
+                                 "invoice_date": fields.get("invoice_date"), "po_number": po["po_number"] if po else None,
+                                 "subtotal": fields.get("subtotal"), "tax": fields.get("tax_total"),
+                                 "total": fields.get("total"), "note": f"Auto-approved in run #{run_id}",
+                                 "source_run": run_id})
+        return (f"{decision}: {headline}", [], {"decision": decision, "confidence": conf})
+    stage(6, s_decide)
+
+    ms = int((time.perf_counter() - t_run) * 1000)
+    result["duration_ms"] = ms
+    store.finish_run(run_id, result, ms)
+    return result
+
+
+def _explain(decision, f, v, po, po_info, acts):
+    rs = rules.rs
+    inv = f.get("invoice_number") or "this invoice"
+    vend = v["vendor_name"] if v else (f.get("vendor_name") or "the vendor")
+    if decision == "APPROVE":
+        due = f.get("due_date")
+        if not due and f.get("invoice_date") and v:
+            due = (date.fromisoformat(f["invoice_date"]) + timedelta(days=int(v["payment_terms_days"]))).isoformat()
+        extra = []
+        if po_info.get("method") == "inferred":
+            extra.append(f"PO {po['po_number']} was inferred, not printed")
+        if po_info.get("billed_after") is not None and po_info["billed_after"] < po_info["po_value"] - po_info["tolerance"]:
+            extra.append(f"{rs(po_info['po_value'] - po_info['billed_after'])} still open on the PO")
+        head = f"{inv} from {vend} matches {po['po_number'] if po else 'its PO'}; all checks passed" + (
+            f" ({'; '.join(extra)})" if extra else "") + "."
+        nxt = f"Posted to the AP ledger. Schedule {rs(f.get('total'))} for payment on {due or 'the due date'} to the " \
+              f"account on file ending {v['bank_account'][-4:] if v else '????'}."
+        return head, nxt, None
+
+    if decision == "HOLD":
+        head = f"Payment blocked: {inv} from {vend} fails a fraud check."
+        phone = v.get("phone_on_file") if v else None
+        nxt = (f"Do not pay. Call {vend} on the number in the vendor master ({phone or 'on file'}), not any number on the "
+               "invoice, to confirm the bank change. Escalate to the finance controller. Any bank change must come "
+               "through the vendor-update process with a cancelled cheque or bank letter.")
+        return head, nxt, None
+
+    if decision == "REJECT":
+        main = [c for c in acts if c["action"] == "REJECT"]
+        why = " ".join(c["message"] for c in main)
+        if any(c["id"] == "dup" for c in main):
+            head = f"Duplicate: {inv} from {vend} was already processed."
+            nxt = "Do not pay. Tell the vendor it is already processed; no corrected invoice needed."
+            msg = (f"Subject: {inv} already processed\n\nHello {vend} team,\n\nWe received {inv} again. It matches an "
+                   "invoice we have already processed, so we will not pay it a second time. If you believe this is a "
+                   "separate charge, please send a new invoice with its own number and the supporting delivery "
+                   "details.\n\nThanks,\nAccounts Payable, Northwind Retail")
+        else:
+            head = f"Sent back: {inv} from {vend} has errors the vendor must fix."
+            nxt = "Email the vendor for a corrected invoice (draft below). Nothing is paid until it arrives."
+            msg = (f"Subject: Correction needed on {inv}\n\nHello {vend} team,\n\nWe can't process {inv} as issued: {why} "
+                   "Please send a corrected invoice with the same PO reference.\n\nThanks,\nAccounts Payable, Northwind Retail")
+        return head, nxt, msg
+
+    # REVIEW
+    main = [c for c in acts if c["action"] == "REVIEW"]
+    first = main[0]["message"].split(". ")[0].rstrip(".")
+    head = f"Needs a person: {inv} from {vend}. {first}."
+    # only the over-billing failure carries over_by/remaining; "no subtotal read" is also an amount check
+    over = next((c for c in main if c["id"] == "amount" and "over_by" in c["data"]), None)
+    if over:
+        d = over["data"]
+        nxt = (f"Options for the AP lead: (a) approve {rs(d['remaining'])} now (what's left on {po['po_number']}) and "
+               f"hold {rs(d['over_by'])}; (b) ask procurement to amend the PO by {rs(d['over_by'])}; or (c) reject and ask "
+               "the vendor to re-bill within the PO.")
+    elif any(c["id"] == "po" for c in main):
+        nxt = "Pick the right PO from the candidates shown, or ask the vendor which PO this bills against."
+    else:
+        nxt = "Review the flagged items below, then approve or send back."
+    return head, nxt, None

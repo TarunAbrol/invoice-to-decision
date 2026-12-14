@@ -1,0 +1,399 @@
+# Invoice to Decision: upgrade and deployment spec
+
+This folder is a working Python/Streamlit application. This document says what to add to it, how, and how to put it online. It is written for Claude Code. Read all of it, and `CLAUDE.md`, before changing anything.
+
+The owner will run you on their laptop. When you finish, the app must be live on **Streamlit Community Cloud**, deployed from the owner's **personal GitHub** account.
+
+---
+
+## 1. What the app is today
+
+**Vendor invoice PDF in, reasoned accounts-payable (AP) decision out.** A clerk uploads an invoice. The app reads it, checks it against the vendor master, purchase orders (POs) and the payment ledger, and returns one of four decisions:
+
+| Decision | Meaning |
+| --- | --- |
+| APPROVE | Everything checks out. Added to the ledger and scheduled for payment. |
+| REVIEW | A person must look. The app says what to look at and suggests options. |
+| REJECT | Send it back to the vendor. The app drafts the email. |
+| HOLD | Do not pay: a fraud signal, such as changed bank details. |
+
+The demo buyer is a fictional Indian retailer, Northwind Retail Pvt Ltd (GSTIN `29AACCN4821K1Z9`). All amounts are in rupees; GST is 18%.
+
+**Files**
+
+| Path | What it does |
+| --- | --- |
+| `app.py` | Streamlit UI: tabs Process invoice, Dashboard, Master data; sidebar with policy settings |
+| `engine/config.py` | Buyer details and policy thresholds (`Policy` dataclass) |
+| `engine/reader.py` | Stage 1: PDF text layer (pdfplumber); scanned pages rendered (pypdfium2) and read with Tesseract OCR |
+| `engine/extract.py` | Stage 2: rules reader (regex), AI reader (currently Claude only), cross-check, tax-inclusive back-calculation |
+| `engine/gst.py` | GSTIN checksum and OCR repair |
+| `engine/rules.py` | Stages 3–6: validation, vendor and bank, duplicates, PO match and inference |
+| `engine/pipeline.py` | Runs the 7 stages, decision priority, confidence, explanations, vendor emails |
+| `engine/store.py` | SQLite storage: vendors, POs, ledger, runs, stages |
+| `run_all.py` | Regression run of the nine samples (prints "ALL AS EXPECTED") |
+| `tools/make_invoices.py` | Generates the sample PDFs |
+| `data/*.csv` | Seed vendors, POs and ledger |
+| `invoices/*.pdf` | 13 sample invoices: 9 "core" (01–09) and 4 "unseen" (10–13) |
+| `tools/make_unseen_invoices.py` | Generates samples 10–13 |
+| `fixtures/golden_fields.json` | Ground truth: what is printed on each sample, with its set (core or unseen) |
+| `fixtures/expected_results.json` | For each sample: the decision a correct reader must produce, what the rules reader alone produces today, and the flags |
+| `config/models.toml` | Catalogue of AI models (new; see section 4) |
+
+**The 7 stages:** Read document → Extract fields → Validate invoice → Verify vendor & bank → Check duplicates → Match purchase order → Decide. Each stage produces checks (`pass`/`info`/`warn`/`fail`, with an action of REVIEW, HOLD, REJECT or none). The decision is the highest action (HOLD > REJECT > REVIEW; none → APPROVE). Confidence starts at 1.0 and drops for scans, repaired GSTINs, inferred POs and reader disagreement; an APPROVE below 0.70 becomes REVIEW. Read `engine/pipeline.py` and `engine/rules.py` for the full rules.
+
+**Current state:** `python run_all.py` checks all 13 samples against `expected_decision_rules_only` (rules reader + Tesseract, no AI) and prints "ALL AS EXPECTED". Before you change anything, run it and confirm.
+
+**The two sample sets.** The 9 core samples were written alongside the rules reader, so it handles all of them. The 4 unseen samples are what real vendors send and the rules reader wasn't written for:
+
+| # | Situation | Correct decision | Rules reader alone |
+| --- | --- | --- | --- |
+| 10 | Unfamiliar layout ("Document No.", "Central Tax", "Net Payable") | APPROVE | REVIEW (can't find number, date, total) |
+| 11 | One bundled lump-sum line; PO only implied ("against your purchase order dated…") | APPROVE, PO inferred | REVIEW (reads "dated" as the PO number) |
+| 12 | Phone photo of a printed invoice: tilted, shadowed, JPEG | APPROVE | REVIEW (OCR misses the date) |
+| 13 | Invoice number missing | REVIEW | REVIEW |
+
+So the rules reader scores 10/13 with 0 false approvals: safe, but it sends good invoices to people. A good AI reader should score 13/13, and must return null for sample 13's number rather than invent one. **This comparison is the core evidence for using AI in this product.** Keep it prominent on the Accuracy tab and in the README.
+
+These samples already caught one bug: when no subtotal was read, `_explain` crashed looking for over-billing data. It's fixed in `engine/pipeline.py` (only the over-billing check carries `over_by`/`remaining`); add a test for it.
+
+---
+
+## 2. Goals for this round, in priority order
+
+1. **AI-agnostic reader with a model picker.** Visitors choose which AI reads the invoice (Claude, OpenAI, Gemini, DeepSeek, free models, or none) from a Perplexity-style picker, and can compare models side by side. Adding a model needs no code changes. Section 4.
+2. **Tests and safety net.** pytest suite, GitHub Actions. Section 9.
+3. **Work queue actions.** Approve / Reject / Hold with a reason, logged. Section 6.
+4. **Accuracy page with model comparison.** Decision accuracy, field accuracy, false approvals, time and cost per invoice, compared across AI models. Section 7.
+5. **Per-visitor workspaces**, so people using the public link don't see each other's runs. Section 5.
+6. **Deploy** to Streamlit Community Cloud from the owner's GitHub. Section 10.
+7. **Polish**: How it works tab, dashboard KPIs, README. Section 8.
+
+**Out of scope:** user accounts, email inbox intake, ERP integrations, payments, multi-currency. Mention them in the README as next steps.
+
+**Ground rules**
+
+- **The AI reads; the rules decide.** No AI call ever makes or changes a decision. The AI only turns a PDF into fields.
+- **The decision rules don't change** unless this spec says so. The regression samples must give the same decisions after every change.
+- **Never crash a run.** Any AI problem (no key, network, quota, bad output) falls back to the rules reader with a visible warning.
+
+---
+
+## 3. One behaviour change in the cross-check
+
+Today, `extract.compare` flags a disagreement whenever the two readers' values differ, including when one reader found nothing. That wrongly sends invoices to REVIEW when the rules reader simply had no text (for example, a scan on a server without Tesseract). Change it to:
+
+| Situation | Result |
+| --- | --- |
+| Both readers have a value, and they differ (invoice number after `norm_invoice_no`, PO after `norm_po`, subtotal or total by more than ₹1) | **Disagreement**: check `consensus`, fail, REVIEW; confidence × 0.6 (as today) |
+| One reader has a value, the other has none | **Unconfirmed**: check `consensus`, info, no action, "Rules reader could not confirm: PO."; confidence × 0.9 |
+| The rules reader had no text at all (scan and no OCR) | Skip the cross-check; stage summary says "single reader" |
+| All equal | `consensus` pass |
+
+Update the confidence table and the How it works tab to match.
+
+---
+
+## 4. AI-agnostic reader
+
+### 4.1 Design
+
+Create a package `engine/ai/`:
+
+```
+engine/ai/
+  __init__.py
+  schema.py        InvoiceFields (pydantic model), JSON schema, the instructions prompt
+  base.py          AIReader interface, AIReadResult, Usage, ModelSpec
+  catalogue.py     loads config/models.toml, works out which models are available (key present)
+  cache.py         SQLite cache of AI reads, keyed by (file hash, model id)
+  limits.py        daily cap on fresh AI reads
+  providers/
+    anthropic_provider.py
+    gemini_provider.py
+    openai_compatible.py      covers DeepSeek, OpenRouter, Groq, Ollama and others
+  reader.py        read_with_ai(model_id, pdf_bytes, page_images, text) → AIReadResult; the only entry point the engine uses
+```
+
+The interface every provider implements:
+
+```python
+@dataclass
+class Usage:
+    input_tokens: int
+    output_tokens: int
+
+@dataclass
+class AIReadResult:
+    fields: InvoiceFields        # validated
+    usage: Usage
+    latency_ms: int
+    model_id: str                # catalogue id, e.g. "claude-haiku"
+    input_mode: str              # "pdf" | "images" | "text"
+    cached: bool = False
+
+class AIReader(Protocol):
+    spec: ModelSpec              # one block from config/models.toml
+    def read(self, pdf_bytes: bytes, page_images: list[bytes], text: str) -> AIReadResult: ...
+```
+
+`engine/extract.py` stops importing `anthropic`. It calls `engine.ai.reader.read_with_ai(...)` and maps `InvoiceFields` into its existing field dict. Everything after Stage 2 is unchanged.
+
+### 4.2 What each model is sent
+
+Decided by the model's capabilities in `config/models.toml`:
+
+| Capability | Sent to the model |
+| --- | --- |
+| `pdf_input = true` | The PDF file itself, plus the instructions |
+| `pdf_input = false`, `image_input = true` | Page images: up to the first 2 pages, rendered with pypdfium2 at about 150 dpi, longest side ≤ 1600 px, PNG; plus the text layer or OCR text if there is any |
+| both false | The text layer or OCR text only. If there is no text (a scan with no OCR), skip the AI and treat it as unavailable |
+
+Record which was used (`input_mode`) and show it in the run detail.
+
+### 4.3 Structured output, the same for every provider
+
+`schema.py` defines one pydantic model, `InvoiceFields`, matching the field dict the engine already uses: `vendor_name, vendor_gstin, buyer_gstin, invoice_number, invoice_date, due_date, po_number, line_items[description, quantity, unit_price, amount], subtotal, tax_lines[type, rate, amount], tax_total, total, tax_inclusive, bank_account, ifsc, bank_change_notice`. All are nullable except the booleans and lists. Use **rate as a fraction** (0.09), as the current code does.
+
+The instructions prompt is the one in `extract.py` (`PROMPT`), shared by all providers, with one extra line: "If only a total inclusive of GST is printed, set tax_inclusive true and leave subtotal and tax lines empty."
+
+How each provider is asked for that structure:
+
+| Provider | How |
+| --- | --- |
+| `anthropic` | Forced tool call: one tool `record_invoice` with the JSON schema as `input_schema`, `tool_choice={"type":"tool","name":"record_invoice"}`. PDF as a `document` content block (`source: {type: "base64", media_type: "application/pdf", data}`), placed before the text block |
+| `gemini` | `google-genai` SDK: the PDF as `types.Part.from_bytes(data=…, mime_type="application/pdf")`, `response_mime_type="application/json"` with `response_schema`. Don't repeat the schema in the prompt |
+| `openai_compatible` | `openai` SDK with `base_url` from the catalogue. Images as `image_url` parts with `data:image/png;base64,…` URLs. Ask for JSON with `response_format={"type":"json_schema", …}`; if the server rejects that, retry once with `{"type":"json_object"}` and the schema written into the prompt |
+
+Then, for every provider: parse the JSON, validate it with `InvoiceFields.model_validate`. If validation fails, send one repair request ("Your output failed validation: <error>. Return corrected JSON only.") and validate again. If it still fails, raise `AIReadError`. Read token usage from each SDK's response and fill `Usage`.
+
+Check each SDK's current documentation before writing its provider; APIs change. Timeouts: 45 s per call, one retry on rate-limit (429) or server (5xx) errors with a short backoff.
+
+### 4.4 Choosing the model: a picker like Perplexity's
+
+- Keys come from environment variables or `st.secrets` (Streamlit Cloud), never from code: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`. Write one helper that checks both places. Visitors never enter keys; every call is billed to the owner's accounts.
+- A model is **available** when `enabled = true` and its key is present (or `api_key_env` is empty, for local Ollama).
+- A model is **listed for visitors** when it is available **and** has a `passed_eval` date in `config/models.toml` (it scored 13/13 decisions and 0 false approvals on the Accuracy tab; at minimum 9/9 core and 0 false approvals). Available models without one appear only under an "Experimental (not yet tested)" section, and only when env `SHOW_UNTESTED=true`. After a model passes the evaluation, update its `passed_eval` date in the file and commit; tell the owner.
+- **The picker** replaces the "Use LLM reader (Claude)" toggle. Put it at the top of the Process tab (and mirror it in the sidebar):
+  - Grouped by `family` in this order: Claude, OpenAI, Gemini, DeepSeek, Free models, then "None (rules + OCR, no AI)".
+  - Each option shows its label and three small badges: cost per invoice (from prices and the last measured tokens, e.g. "~$0.0008/invoice"; "Free, limited" when `free_tier = true` and prices are 0; "price not set" when `prices_checked` is empty, never "$0"), typical seconds per invoice (from the last evaluation), and its tested score (e.g. "Tested 13/13") with the `passed_eval` date.
+  - One model carries a "Recommended" tag: env `AI_DEFAULT_MODEL` (catalogue id), which is also the default selection. If unset: `claude-haiku` when listed, else None.
+  - The choice lives in `st.session_state`, so it persists while the visitor uses the app.
+- **Free and rate-limited models**: on a 429 or quota error, fall back to the rules reader and say so plainly: "Gemini Flash is busy or out of today's free quota. Used the rules reader; try another model." Count failures per model per day and hide a model from the picker for the rest of the day after 3 quota errors.
+- Remove `use_llm` and `llm_model` from `Policy`; the selected model id is passed into `pipeline.run`.
+- **Before using a model marked `verified = false`**, check its model id, capabilities and prices against the provider's official docs, update `config/models.toml`, set `verified = true` and fill `prices_checked`. For OpenRouter free models, pick a current vision-capable id ending in `:free`. Tell the owner which entries you changed.
+
+### 4.4b Compare mode
+
+On the Process tab, a **Compare models** toggle lets the visitor pick 2–3 listed models (plus None) and run the same invoice through each. Show:
+
+- One column per model: decision chip, confidence, seconds, tokens and cost.
+- A fields table with a column per model; cells that differ from the majority are highlighted.
+- One line under the table: "All models agree" or "Models disagree on: total, PO".
+
+Run each model in its own temporary workspace so comparisons never change the visitor's ledger or queue, and delete those workspaces afterwards. Cached reads are used unless "Fresh read" is ticked.
+
+### 4.5 Cache, cost and limits
+
+- **Cache**: table `ai_cache(file_hash, model_id, fields_json, usage_json, created_at)`, primary key `(file_hash, model_id)`, in a shared database (`data/shared.db`). A cached read is instant and free; the UI says "Cached AI read from 13 Dec 2026". The Process tab gets a "Fresh read (skip cache)" checkbox.
+- **Cost**: `cost_usd = input_tokens × input_price / 1e6 + output_tokens × output_price / 1e6`. Store tokens, cost and latency with each run; show them in the run detail, the dashboard (total AI spend) and the accuracy page.
+- **Daily limit** on fresh AI reads, to protect the keys on a public link: env `AI_DAILY_LIMIT` (default 200), counted in `data/shared.db`. Over the limit: fall back to the rules reader with the notice "Daily AI limit reached; used the rules reader."
+- **Upload passcode** (optional): if env/secret `UPLOAD_PASSCODE` is set, uploading your own PDF asks for it. Samples never do.
+
+### 4.6 Tests for this section
+
+- A `FakeProvider` (returns fixed fields from `fixtures/golden_fields.json`) for unit tests; the engine runs end to end with it, with no network.
+- Validation failure → one repair attempt → `AIReadError` → fallback to rules with a `warn` check. Test each step with the fake.
+- Catalogue: availability depends on keys; only models with `passed_eval` are listed for visitors; unverified price shows "price not set".
+- Quota errors: a fake provider raising a 429 triggers fallback and the plain-language notice; three in a day hide the model.
+- Live provider tests in `tests/live/`, skipped unless that provider's key is set: read samples 01 and 06 and assert key fields match the golden values.
+
+
+### 4.7 Two more places AI helps (and how they stay safe)
+
+Both are optional extras on top of the reader. Neither can approve anything.
+
+**A. AI-drafted vendor emails.** For REJECT and for REVIEW cases that need the vendor (over-billing, missing invoice number, PO unclear), offer "Draft with AI" next to the template email.
+
+- The model receives only facts: vendor name, invoice number, the relevant check messages and amounts. Not the PDF.
+- It returns a short, polite email in plain English that asks for exactly what's needed.
+- **Check before showing**: every rupee amount, invoice number and PO number in the draft must appear in the facts it was given. If anything else appears, discard the draft and show the template with the note "AI draft discarded: it mentioned details not in the invoice."
+- Label it "AI draft: review before sending". The app never sends email.
+- With reader None, only the template is offered.
+
+**B. AI-suggested PO for a person to accept.** When the PO check ends in REVIEW because no PO could be matched (nothing printed and no clear inference, or a printed PO that doesn't exist):
+
+- Send the model the invoice's line items and amounts, plus this vendor's open POs (number, description, remaining amount). Ask for the best PO number, a one-sentence reason, and "none" if nothing fits.
+- **The rules check the suggestion**: it must be one of the vendor's open POs, and the amount must fit within tolerance. If not, don't show it.
+- Show it in the work queue as "Suggested: PO-2026-0178. Reason: same glass-partition work; amount equals the PO balance." with an **Accept suggestion** button. Accepting is a reviewer action with a logged reason; it re-runs the PO and amount checks with that PO and then approves only if everything passes.
+- Eval: with the rules reader on sample 11, the suggestion must be PO-2026-0178.
+
+Add both to the Accuracy tab as small extra checks: (A) drafts that passed the fact check / drafts made; (B) correct suggestions / suggestions made.
+
+---
+
+## 5. Per-visitor workspaces
+
+Today all visitors share one SQLite file, so one person's test runs change what the next person sees (for example, running sample 03 twice turns the second run into a duplicate).
+
+- Each visitor gets a **workspace**: a SQLite file `data/workspaces/<id>.db`, created and seeded from `data/*.csv` on first use.
+- The workspace id lives in the URL query parameter `ws` (`st.query_params`). If it's missing, create a random short id and set it, so a page refresh keeps the same workspace and the link can be shared.
+- `engine/store.py` functions take the database path (or a connection) instead of a module-level constant.
+- `data/shared.db` holds what's global: the AI cache, daily usage counter and evaluation history.
+- On app start, delete workspace files not touched for 7 days.
+- "Reset demo data" resets only the current workspace.
+- Add `data/workspaces/` and `data/*.db` to `.gitignore`.
+
+---
+
+## 6. Work queue (human in the loop)
+
+A new tab, **Work queue**, listing runs that need a person: decisions REVIEW and HOLD, and REJECTs whose vendor email hasn't been marked sent. Show counts per decision at the top. Each item is an expander with the headline, flagged checks, next action, a PDF preview and the actions below, inside an `st.form` with a required **reason** (at least 5 characters).
+
+| Decision | Actions |
+| --- | --- |
+| REVIEW | **Approve**: add a ledger row, status Approved, note "Approved by reviewer: <reason>". **Reject**: show the vendor email to copy. For over-billing, also **Approve partial**: ledger row with subtotal = amount remaining on the PO, status "Approved (partial)", note records the excess held |
+| HOLD | **Keep on hold**. **Release**: only after ticking "I called the vendor on the number in the vendor master and confirmed the change"; adds a ledger row with that note. **Reject as fraud** |
+| REJECT | **Mark email sent** |
+
+Store every action in a `resolutions` table (run id, action, reason, amount, timestamp). Runs get a `queue_status` (`none`, `open`, `resolved`). Nothing is ever deleted. The run's audit trail in the Dashboard shows its resolutions.
+
+Check: process 03 then 04, approve partial on 04, and the Master data tab shows PO-2026-0150 with ₹0 remaining.
+
+---
+
+## 7. Accuracy tab, with model comparison
+
+A new tab, **Accuracy**. The labelled test set is the 13 samples with `fixtures/golden_fields.json` and `fixtures/expected_results.json`. Report the core set (01–09), the unseen set (10–13) and the total separately.
+
+- The user picks one or more readers to evaluate (multi-select: None plus every available model) and whether to allow cached reads.
+- For each reader: create a temporary workspace, process samples 01 → 13 **in order** with `today` pinned to 2026-12-12, compare against the fixtures, then delete the workspace. Show a progress bar. If a provider returns rate-limit errors (free tiers allow only a few requests a minute), wait and retry.
+- Save each evaluation to `eval_runs` in `data/shared.db` (reader, time, summary, per-invoice results) and show the history.
+
+**Show:**
+
+1. **Comparison table**, one row per reader: decision accuracy on core (n/9), unseen (n/4) and total (n/13); **false approvals** (expected not APPROVE, got APPROVE: the costly error, should be 0); field accuracy (%); median and max seconds per invoice; AI cost per invoice and per 1,000 invoices.
+2. **Confusion matrix** (expected × actual decision) for a selected reader.
+3. **Field accuracy** per field and per invoice. Fields scored (15): vendor_name (case-insensitive, ignoring punctuation), vendor_gstin, buyer_gstin, invoice_number (exact), invoice_date, due_date, po_number (after `norm_po`; null equals null), subtotal, tax_total, total (±₹1, after tax-inclusive back-calculation), tax_inclusive, bank_account, ifsc, bank_change_notice, number of line items.
+4. Download the results as CSV.
+
+Expected: the rules reader (None) scores 10/13 with 0 false approvals, matching `expected_decision_rules_only`. A good AI reader should score 13/13 with 0 false approvals. With no AI and no Tesseract, the expected decisions are `expected_decision_if_scans_unreadable`.
+
+Above the table, one sentence states the result in plain English, for example: "Rules alone handle the 9 familiar invoices but send all 4 unfamiliar ones to a person. Claude Haiku reads all 13 correctly at about $0.0008 per invoice." Use the measured numbers, never hard-coded ones.
+
+Also add a command-line version: `python -m engine.evaluate --reader claude-haiku` (or `none`), printing the same table. Keep `run_all.py` working or replace it with this, and update the README.
+
+---
+
+## 8. Polish
+
+- **How it works** tab: a simple diagram of the 7 stages (Graphviz via `st.graphviz_chart` or styled markdown), the decision priority, the confidence table, the rules in plain English, and a line on the AI design: "The AI reads; the rules decide. Any model can be plugged in."
+- **Dashboard** KPIs for the workspace: invoices processed, auto-approved %, open in queue, ₹ approved, ₹ blocked by HOLD, ₹ duplicates prevented, AI spend, estimated hours saved (auto-approved × 6 minutes, labelled as an assumption and editable in the sidebar).
+- Keep the current live stage view and decision card. Make sure everything reads well on a phone-width screen.
+- Footer: "Demo with fictional companies and invoices. Don't upload confidential documents."
+- An optional env `DEMO_TODAY` (ISO date) pins "today" for the engine, in case the samples' dates age out of the 180-day window.
+
+---
+
+## 9. Tests and CI
+
+Use **pytest**. Put tests in `tests/`. All must pass with **no API keys and no network**; tests that need Tesseract are skipped with a clear reason if it isn't installed.
+
+1. GSTIN: `27AAPFU0939F1ZV` valid, `27AAPFU0939F1ZA` invalid, all seven GSTINs in the seed data valid, `repair("O6AAEFD3318E1ZY")` returns `06AAEFD3318E1ZY` and `True`.
+2. Normalisers: `norm_invoice_no("APX/42") == norm_invoice_no("APX-0042")`; `norm_po("PO/2026/0155") == norm_po("po 2026-155") == "PO-2026-0155"`; day-first dates (`04/12/2026` → `2026-12-04`).
+3. PO inference on sample 06: PO-2026-0163 scores 0.90 and PO-2026-0171 scores 0.57 (2 decimals).
+4. **Golden pipeline test**: inject the golden fields (bypass both readers via the fake provider or a test hook), run samples 01 → 13 in order on a fresh workspace with today = 2026-12-12, and assert decision, matched PO, PO method and flagged check ids against `fixtures/expected_results.json` (`optional_check_ids` may or may not appear; confidence within `confidence_range`).
+5. **Rules reader test**: on the seven text samples (all but 05 and 06), the rules reader matches the golden values for invoice number, dates, PO (normalised), subtotal, tax total, total, both GSTINs, bank account, IFSC, tax-inclusive flag, bank-change notice and line-item count.
+6. **Full regression with OCR** (skipped without Tesseract): all 13 samples, reader None, give `expected_decision_rules_only`.
+7. AI layer tests from 4.6.
+8. Work queue: approve partial on 04 leaves PO-2026-0150 at ₹0 remaining.
+
+GitHub Actions workflow: on push, Ubuntu, Python 3.12, `apt-get install -y tesseract-ocr`, `pip install -r requirements.txt -r requirements-dev.txt`, `pytest`.
+
+---
+
+## 10. Deployment: GitHub and Streamlit Community Cloud
+
+**This laptop may be shared with other work. Keep this project's identity and secrets inside the project:**
+
+- Set git identity for this repo only: inside the repo run `git config user.name "<owner's name>"` and `git config user.email "<owner's personal GitHub email>"`, without `--global`. Ask the owner for both. Never change global git settings.
+- Sign in to GitHub as the owner's **personal** account (`gh auth login` if GitHub CLI is installed, or a personal access token the owner types when git asks). Never write tokens into files, commit them or print them.
+- `.streamlit/secrets.toml` and `.env` are already in `.gitignore`. Before every commit, check `git status` for anything that looks like a secret.
+- The owner does every sign-in and pastes every key themselves.
+
+**Steps** (pause for the owner at each sign-in):
+
+1. Make sure the app runs locally with `streamlit run app.py` and `pytest` passes. Use Python 3.12 locally, the same version you'll pick on Streamlit Cloud.
+2. Create a **public** GitHub repo under the owner's personal account, named `invoice-to-decision`. Push `main`.
+3. At share.streamlit.io, sign in with that GitHub account, click **Create app**, choose the repo, branch `main`, main file `app.py`. In **Advanced settings**, pick Python 3.12 and paste the secrets in TOML format:
+
+   ```toml
+   ANTHROPIC_API_KEY = "..."
+   GEMINI_API_KEY = "..."        # optional
+   OPENAI_API_KEY = "..."        # optional
+   DEEPSEEK_API_KEY = "..."      # optional
+   OPENROUTER_API_KEY = "..."    # optional: one key for many providers and free models
+   AI_DEFAULT_MODEL = "claude-haiku"
+   AI_DAILY_LIMIT = "200"
+   UPLOAD_PASSCODE = "..."       # optional
+   ```
+
+4. Pick a readable subdomain, for example `invoice-to-decision.streamlit.app`.
+5. Deploy and test the live app: all nine samples, one queue action, one accuracy run per available model.
+6. Every later push to `main` redeploys automatically.
+
+**Known issues to plan for:**
+
+- Linux packages (Tesseract) come from `packages.txt`. If the build fails during the apt step (this has happened on Community Cloud because of an outdated package source, unrelated to the app), temporarily empty `packages.txt` and redeploy. Scans are then read by the AI reader; without an AI key they go to REVIEW. The app must handle a missing Tesseract gracefully, and the Process tab should say "OCR not available on this server".
+- Apps with no traffic for 12 hours go to sleep and take a short while to wake up. Open the app yourself before sharing the link.
+- The server's disk is temporary: workspaces and the AI cache disappear on restart or redeploy. That's fine for a demo, because everything reseeds from `data/*.csv`.
+
+---
+
+## 11. Build plan
+
+Work in this order. After each milestone: run the checks, commit with a clear message, and update `PROGRESS.md` (done, next, open questions). Sessions may be cut short; `PROGRESS.md` is how the next one picks up.
+
+| # | Milestone | Done when |
+| --- | --- | --- |
+| M0 | Setup: venv (Python 3.12), install, run `python run_all.py`; `git init`, repo-local identity, first commit; `requirements-dev.txt` (pytest); `PROGRESS.md` | run_all prints ALL AS EXPECTED; first commit made |
+| M1 | Tests 1–6 from section 9, before refactoring | `pytest` green |
+| M2 | Cross-check change (section 3) and AI provider layer (section 4) with the fake provider; Anthropic provider; sidebar model picker; cache; cost; limits | Tests green; with an Anthropic key, all nine samples give `expected_decision` with Claude Haiku |
+| M3 | Gemini and OpenAI-compatible providers (OpenAI, DeepSeek, OpenRouter); verify their catalogue entries; grouped picker with badges; free-tier quota handling; compare mode (4.4b) | Each provider reads samples 01 and 06 correctly when its key is set (skipped otherwise); compare mode shows two models side by side |
+| M4 | Workspaces (section 5) | Two browser tabs with different `ws` don't see each other's runs |
+| M5 | Work queue (section 6) | Approve partial on 04 leaves PO-2026-0150 at ₹0 remaining |
+| M6 | Accuracy tab and CLI (section 7) | Comparison table shows 9/9 and 0 false approvals for each working reader |
+| M6b | AI-drafted vendor emails and AI-suggested POs (section 4.7) | Sample 11 with reader None gets the suggestion PO-2026-0178; an email draft with an invented amount is discarded |
+| M7 | GitHub repo, Actions, Streamlit Cloud deploy (section 10) | Live link works end to end |
+| M8 | Polish and README (section 8) | All tabs work on a phone-width screen; README complete |
+
+If time runs short, ship M0–M2, M4, M5 and M7 first with two listed readers (Claude Haiku and one free model, each with a passed evaluation), then the rest.
+
+---
+
+## 12. README (the public face of the repo)
+
+Plain, confident writing about the product:
+
+- One-paragraph pitch and the live link.
+- A screenshot or GIF of the Process tab.
+- The 7-stage pipeline and the decision rules table.
+- **AI design:** "The AI reads; the rules decide." How to switch models; how to add a new one (one block in `config/models.toml`); why every AI output is validated and cross-checked.
+- The nine sample scenarios and what each proves.
+- Accuracy results per model (decisions, false approvals, field accuracy, seconds and cost per invoice).
+- How to run locally and run the tests.
+- Limitations and next steps: email inbox intake, ERP posting, 3-way match with goods receipts, a vendor portal for bank-detail changes.
+
+---
+
+## 13. Definition of done
+
+- `pytest` passes locally and in GitHub Actions.
+- On the live link, with at least one AI model configured: samples 01 → 13 on a fresh workspace give exactly the `expected_decision` values; the accuracy tab shows 13/13 and 0 false approvals for that model, and 10/13 for the rules reader.
+- Switching the AI reader in the picker changes which model reads, and the run detail shows the model, input mode, tokens, cost and latency.
+- Every model listed for visitors has a `passed_eval` date; compare mode works for any two listed models.
+- The README and Accuracy tab show the rules-only vs AI comparison on the unseen samples.
+- Every queue action has a logged reason; every run has a full audit trail.
+- No secrets in the repo or its history.
+
+**Demo walkthrough the app should make easy** (about 5 minutes; also in the README): process 01 (clean approve) → 07 (HOLD: changed bank account; who to call) → 05 (scan of an already-paid invoice caught as a duplicate despite a different number format) → 06 (scan with no PO: PO inferred, confidence drops) → 03 then 04 (partial billing, then over-billing with options; approve partial in the queue) → 08 (tax error, vendor email drafted) → 11 with the reader set to None (REVIEW) and then Claude Haiku (APPROVE, PO inferred) → 12 (phone photo read by the AI) → compare mode on sample 06 with two models → Accuracy tab comparing models on accuracy, time and cost → How it works tab.

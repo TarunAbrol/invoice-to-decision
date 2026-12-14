@@ -1,0 +1,3 @@
+vendor_id,invoice_number,invoice_date,po_number,subtotal,tax,total,status,note
+V001,APX-0042,2026-11-30,PO-2026-0120,100000,18000,118000,Paid,Paid on 2026-12-03 (UTR HDFCR52026120300123)
+V002,BL-1187,2026-11-21,PO-2026-0150,240000,43200,283200,Approved,First part-bill against PO-2026-0150

@@ -1,0 +1,565 @@
+{
+  "_about": "Ground truth for the nine sample invoices: what is printed on each PDF, after one normalisation (a tax-inclusive total is split into taxable value and GST at 18%). Amounts in rupees. poNumberPrinted is exactly as printed; compare it after PO normalisation. set: 'core' (01-09) are the original samples; 'unseen' (10-13) use layouts and situations the rules reader was not written for.",
+  "invoices": [
+    {
+      "file": "01_apex_clean_po_match.pdf",
+      "layout": "classic",
+      "scanned": false,
+      "fields": {
+        "vendor_name": "Apex Packaging Solutions Pvt Ltd",
+        "vendor_gstin": "29AAECA7731B1ZW",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": "APX-0057",
+        "invoice_date": "2026-12-08",
+        "due_date": "2027-01-07",
+        "po_number_printed": "PO-2026-0141",
+        "line_items": [
+          {
+            "description": "5-ply corrugated box 18x12x12 in",
+            "quantity": 5000,
+            "unit_price": 50,
+            "amount": 250000
+          }
+        ],
+        "subtotal": 250000,
+        "tax_lines": [
+          {
+            "type": "CGST",
+            "rate": 9,
+            "amount": 22500.0
+          },
+          {
+            "type": "SGST",
+            "rate": 9,
+            "amount": 22500.0
+          }
+        ],
+        "tax_total": 45000.0,
+        "total": 295000.0,
+        "tax_inclusive": false,
+        "bank_account": "50100234567812",
+        "ifsc": "HDFC0001234",
+        "bank_change_notice": false,
+        "currency": "INR"
+      },
+      "set": "core"
+    },
+    {
+      "file": "02_cobalt_services_multiline.pdf",
+      "layout": "services",
+      "scanned": false,
+      "fields": {
+        "vendor_name": "Cobalt IT Services Pvt Ltd",
+        "vendor_gstin": "27AACCC9014D1Z0",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": "CIS-INV-2026-311",
+        "invoice_date": "2026-12-05",
+        "due_date": null,
+        "po_number_printed": "PO/2026/0155",
+        "line_items": [
+          {
+            "description": "Laptop AMC - 12 months (60 devices)",
+            "quantity": 60,
+            "unit_price": 3000,
+            "amount": 180000
+          },
+          {
+            "description": "On-site support engineer (hours)",
+            "quantity": 40,
+            "unit_price": 1500,
+            "amount": 60000
+          }
+        ],
+        "subtotal": 240000,
+        "tax_lines": [
+          {
+            "type": "IGST",
+            "rate": 18,
+            "amount": 43200.0
+          }
+        ],
+        "tax_total": 43200.0,
+        "total": 283200.0,
+        "tax_inclusive": false,
+        "bank_account": "001105023456",
+        "ifsc": "ICIC0000011",
+        "bank_change_notice": false,
+        "currency": "INR"
+      },
+      "set": "core"
+    },
+    {
+      "file": "03_brightline_partial_bill.pdf",
+      "layout": "letterhead",
+      "scanned": false,
+      "fields": {
+        "vendor_name": "Brightline Logistics LLP",
+        "vendor_gstin": "07AAJFB5520C1ZX",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": "BL-1203",
+        "invoice_date": "2026-12-07",
+        "due_date": "2027-01-21",
+        "po_number_printed": "PO-2026-0150",
+        "line_items": [
+          {
+            "description": "Line-haul freight BLR-DEL, 6 trips (01-06 Dec)",
+            "quantity": null,
+            "unit_price": null,
+            "amount": 120000
+          }
+        ],
+        "subtotal": 120000,
+        "tax_lines": [
+          {
+            "type": "IGST",
+            "rate": 18,
+            "amount": 21600.0
+          }
+        ],
+        "tax_total": 21600.0,
+        "total": 141600.0,
+        "tax_inclusive": false,
+        "bank_account": "912020045678123",
+        "ifsc": "UTIB0000456",
+        "bank_change_notice": false,
+        "currency": "INR"
+      },
+      "set": "core"
+    },
+    {
+      "file": "04_brightline_over_billing.pdf",
+      "layout": "letterhead",
+      "scanned": false,
+      "fields": {
+        "vendor_name": "Brightline Logistics LLP",
+        "vendor_gstin": "07AAJFB5520C1ZX",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": "BL-1219",
+        "invoice_date": "2026-12-10",
+        "due_date": "2027-01-24",
+        "po_number_printed": "PO-2026-0150",
+        "line_items": [
+          {
+            "description": "Line-haul freight BLR-DEL, 9 trips (07-15 Dec)",
+            "quantity": null,
+            "unit_price": null,
+            "amount": 180000
+          },
+          {
+            "description": "Detention charges at consignee",
+            "quantity": null,
+            "unit_price": null,
+            "amount": 10000
+          }
+        ],
+        "subtotal": 190000,
+        "tax_lines": [
+          {
+            "type": "IGST",
+            "rate": 18,
+            "amount": 34200.0
+          }
+        ],
+        "tax_total": 34200.0,
+        "total": 224200.0,
+        "tax_inclusive": false,
+        "bank_account": "912020045678123",
+        "ifsc": "UTIB0000456",
+        "bank_change_notice": false,
+        "currency": "INR"
+      },
+      "set": "core"
+    },
+    {
+      "file": "05_apex_scanned_duplicate.pdf",
+      "layout": "classic",
+      "scanned": true,
+      "fields": {
+        "vendor_name": "Apex Packaging Solutions Pvt Ltd",
+        "vendor_gstin": "29AAECA7731B1ZW",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": "APX/42",
+        "invoice_date": "2026-11-30",
+        "due_date": "2026-12-30",
+        "po_number_printed": "PO-2026-0120",
+        "line_items": [
+          {
+            "description": "5-ply corrugated box 18x12x12 in",
+            "quantity": 2000,
+            "unit_price": 50,
+            "amount": 100000
+          }
+        ],
+        "subtotal": 100000,
+        "tax_lines": [
+          {
+            "type": "CGST",
+            "rate": 9,
+            "amount": 9000.0
+          },
+          {
+            "type": "SGST",
+            "rate": 9,
+            "amount": 9000.0
+          }
+        ],
+        "tax_total": 18000.0,
+        "total": 118000.0,
+        "tax_inclusive": false,
+        "bank_account": "50100234567812",
+        "ifsc": "HDFC0001234",
+        "bank_change_notice": false,
+        "currency": "INR"
+      },
+      "set": "core"
+    },
+    {
+      "file": "06_delta_scanned_no_po.pdf",
+      "layout": "classic",
+      "scanned": true,
+      "fields": {
+        "vendor_name": "Delta Office Supplies",
+        "vendor_gstin": "06AAEFD3318E1ZY",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": "DOS/2026/0877",
+        "invoice_date": "2026-12-09",
+        "due_date": "2026-12-24",
+        "po_number_printed": null,
+        "line_items": [
+          {
+            "description": "Ergonomic chair model EC-2",
+            "quantity": 12,
+            "unit_price": 4800,
+            "amount": 57600
+          },
+          {
+            "description": "Delivery and assembly",
+            "quantity": 1,
+            "unit_price": 800,
+            "amount": 800
+          }
+        ],
+        "subtotal": 58400,
+        "tax_lines": [
+          {
+            "type": "IGST",
+            "rate": 18,
+            "amount": 10512.0
+          }
+        ],
+        "tax_total": 10512.0,
+        "total": 68912.0,
+        "tax_inclusive": false,
+        "bank_account": "3412567890",
+        "ifsc": "KKBK0004261",
+        "bank_change_notice": false,
+        "currency": "INR"
+      },
+      "set": "core"
+    },
+    {
+      "file": "07_evergreen_bank_changed.pdf",
+      "layout": "letterhead",
+      "scanned": false,
+      "fields": {
+        "vendor_name": "Evergreen Facility Management Pvt Ltd",
+        "vendor_gstin": "29AAECE2207G1ZX",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": "EFM/2026/1142",
+        "invoice_date": "2026-12-04",
+        "due_date": "2027-01-03",
+        "po_number_printed": "PO-2026-0148",
+        "line_items": [
+          {
+            "description": "Housekeeping services - December 2026 (6 staff)",
+            "quantity": null,
+            "unit_price": null,
+            "amount": 145000
+          }
+        ],
+        "subtotal": 145000,
+        "tax_lines": [
+          {
+            "type": "CGST",
+            "rate": 9,
+            "amount": 13050.0
+          },
+          {
+            "type": "SGST",
+            "rate": 9,
+            "amount": 13050.0
+          }
+        ],
+        "tax_total": 26100.0,
+        "total": 171100.0,
+        "tax_inclusive": false,
+        "bank_account": "39871234500",
+        "ifsc": "ICIC0004567",
+        "bank_change_notice": true,
+        "currency": "INR"
+      },
+      "set": "core"
+    },
+    {
+      "file": "08_cobalt_tax_error.pdf",
+      "layout": "services",
+      "scanned": false,
+      "fields": {
+        "vendor_name": "Cobalt IT Services Pvt Ltd",
+        "vendor_gstin": "27AACCC9014D1Z0",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": "CIS-INV-2026-318",
+        "invoice_date": "2026-12-06",
+        "due_date": null,
+        "po_number_printed": "PO-2026-0156",
+        "line_items": [
+          {
+            "description": "Cloud backup subscription - 12 months (2 TB)",
+            "quantity": 12,
+            "unit_price": 10000,
+            "amount": 120000
+          }
+        ],
+        "subtotal": 120000,
+        "tax_lines": [
+          {
+            "type": "IGST",
+            "rate": 18,
+            "amount": 23600.0
+          }
+        ],
+        "tax_total": 23600.0,
+        "total": 143600.0,
+        "tax_inclusive": false,
+        "bank_account": "001105023456",
+        "ifsc": "ICIC0000011",
+        "bank_change_notice": false,
+        "currency": "INR"
+      },
+      "set": "core"
+    },
+    {
+      "file": "09_granite_tax_inclusive.pdf",
+      "layout": "classic",
+      "scanned": false,
+      "fields": {
+        "vendor_name": "Granite Print House",
+        "vendor_gstin": "29ABFPG6645H1ZH",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": "GPH-2026-219",
+        "invoice_date": "2026-12-03",
+        "due_date": "2026-12-18",
+        "po_number_printed": "PO-2026-0160",
+        "line_items": [
+          {
+            "description": "Printed catalogue, A4, 32 pages (1,000 copies) incl. GST",
+            "quantity": 1,
+            "unit_price": 59000,
+            "amount": 59000
+          }
+        ],
+        "subtotal": 50000.0,
+        "tax_lines": [],
+        "tax_total": 9000.0,
+        "total": 59000,
+        "tax_inclusive": true,
+        "bank_account": "20345678901",
+        "ifsc": "SBIN0040567",
+        "bank_change_notice": false,
+        "currency": "INR"
+      },
+      "set": "core"
+    },
+    {
+      "file": "10_orion_new_layout.pdf",
+      "layout": "orion",
+      "scanned": false,
+      "set": "unseen",
+      "fields": {
+        "vendor_name": "Orion Electricals Pvt Ltd",
+        "vendor_gstin": "29AAFCO5512M1Z3",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": "OE/DN/2026-27/0193",
+        "invoice_date": "2026-12-09",
+        "due_date": "2027-01-08",
+        "po_number_printed": "PO-2026-0175",
+        "line_items": [
+          {
+            "description": "LED panel light 2x2 ft, 36W",
+            "quantity": 40,
+            "unit_price": 1800,
+            "amount": 72000
+          },
+          {
+            "description": "Installation charges",
+            "quantity": 1,
+            "unit_price": 12000,
+            "amount": 12000
+          }
+        ],
+        "subtotal": 84000,
+        "tax_lines": [
+          {
+            "type": "CGST",
+            "rate": 9,
+            "amount": 7560.0
+          },
+          {
+            "type": "SGST",
+            "rate": 9,
+            "amount": 7560.0
+          }
+        ],
+        "tax_total": 15120.0,
+        "total": 99120.0,
+        "tax_inclusive": false,
+        "bank_account": "60234517890012",
+        "ifsc": "CNRB0001234",
+        "bank_change_notice": false,
+        "currency": "INR"
+      }
+    },
+    {
+      "file": "11_sunrise_bundled_implied_po.pdf",
+      "layout": "sunrise",
+      "scanned": false,
+      "set": "unseen",
+      "fields": {
+        "vendor_name": "Sunrise Interiors LLP",
+        "vendor_gstin": "29ABEFS7781K1ZD",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": "SI-2026-0412",
+        "invoice_date": "2026-12-08",
+        "due_date": "2027-01-07",
+        "po_number_printed": null,
+        "line_items": [
+          {
+            "description": "Supply and installation of glass partitions (lump sum as per quote)",
+            "quantity": null,
+            "unit_price": null,
+            "amount": 240000
+          }
+        ],
+        "subtotal": 240000,
+        "tax_lines": [
+          {
+            "type": "CGST",
+            "rate": 9,
+            "amount": 21600.0
+          },
+          {
+            "type": "SGST",
+            "rate": 9,
+            "amount": 21600.0
+          }
+        ],
+        "tax_total": 43200.0,
+        "total": 283200.0,
+        "tax_inclusive": false,
+        "bank_account": "50200099887766",
+        "ifsc": "HDFC0002468",
+        "bank_change_notice": false,
+        "currency": "INR"
+      }
+    },
+    {
+      "file": "12_delta_phone_photo.pdf",
+      "layout": "classic",
+      "scanned": true,
+      "set": "unseen",
+      "fields": {
+        "vendor_name": "Delta Office Supplies",
+        "vendor_gstin": "06AAEFD3318E1ZY",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": "DOS/2026/0901",
+        "invoice_date": "2026-12-11",
+        "due_date": "2026-12-26",
+        "po_number_printed": "PO-2026-0171",
+        "line_items": [
+          {
+            "description": "A4 copier paper, 500 sheets",
+            "quantity": 100,
+            "unit_price": 300,
+            "amount": 30000
+          },
+          {
+            "description": "Ball pens, box of 50",
+            "quantity": 50,
+            "unit_price": 400,
+            "amount": 20000
+          },
+          {
+            "description": "Files and folders (assorted)",
+            "quantity": 1,
+            "unit_price": 11000,
+            "amount": 11000
+          }
+        ],
+        "subtotal": 61000,
+        "tax_lines": [
+          {
+            "type": "IGST",
+            "rate": 18,
+            "amount": 10980.0
+          }
+        ],
+        "tax_total": 10980.0,
+        "total": 71980.0,
+        "tax_inclusive": false,
+        "bank_account": "3412567890",
+        "ifsc": "KKBK0004261",
+        "bank_change_notice": false,
+        "currency": "INR"
+      }
+    },
+    {
+      "file": "13_granite_missing_number.pdf",
+      "layout": "classic",
+      "scanned": false,
+      "set": "unseen",
+      "fields": {
+        "vendor_name": "Granite Print House",
+        "vendor_gstin": "29ABFPG6645H1ZH",
+        "buyer_gstin": "29AACCN4821K1Z9",
+        "invoice_number": null,
+        "invoice_date": "2026-12-10",
+        "due_date": "2026-12-25",
+        "po_number_printed": "PO-2026-0182",
+        "line_items": [
+          {
+            "description": "Letterhead A4 100gsm (2,000)",
+            "quantity": 2000,
+            "unit_price": 10,
+            "amount": 20000
+          },
+          {
+            "description": "Envelopes DL (2,000)",
+            "quantity": 2000,
+            "unit_price": 5,
+            "amount": 10000
+          }
+        ],
+        "subtotal": 30000,
+        "tax_lines": [
+          {
+            "type": "CGST",
+            "rate": 9,
+            "amount": 2700.0
+          },
+          {
+            "type": "SGST",
+            "rate": 9,
+            "amount": 2700.0
+          }
+        ],
+        "tax_total": 5400.0,
+        "total": 35400.0,
+        "tax_inclusive": false,
+        "bank_account": "20345678901",
+        "ifsc": "SBIN0040567",
+        "bank_change_notice": false,
+        "currency": "INR"
+      }
+    }
+  ]
+}
