@@ -16,7 +16,7 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M0 | Setup | done (baseline ALL AS EXPECTED; repo on GitHub) |
 | M1 | Tests 1-6 | done (`pytest`: 24 passed) |
 | M2 | Cross-check change, AI layer, Anthropic, picker, cache, cost, limits | done (needs an Anthropic key to confirm 9/9 live) |
-| M3 | Gemini + OpenAI-compatible providers, grouped picker, compare mode | in progress (providers + catalogue done) |
+| M3 | Gemini + OpenAI-compatible providers, grouped picker, compare mode | done (live checks need keys) |
 | M4 | Per-visitor workspaces | done (each visitor's runs in `data/workspaces/<id>.db`, id in `?ws=`) |
 | M5 | Work queue | not started |
 | M6 | Accuracy tab + CLI | not started |
@@ -25,9 +25,7 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M8 | Polish + README | not started |
 
 ## Next
-- M3 (finishing): grouped picker, quota notices in the UI, compare mode (uses M4's temporary workspaces,
-  which is why M4 was built first).
-- M5: work queue.
+- M5: work queue (resolve REVIEW / HOLD items with a reason; partial approvals consume the PO).
 
 ## Notes
 - Sample 12 (phone photo) gave HOLD with Tesseract 5.4: OCR read the GSTIN's "06" as "OB". GSTIN repair now
@@ -48,6 +46,9 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 
 - Workspaces: `engine/workspace.py`. Store functions take the database path first; `pipeline.run` needs `db=`.
   `run_all.py` still uses one database (`data/runs.db`, or env `INVOICE_DB`).
+
+- Compare mode: `engine/compare.py` (runs, majority highlighting) and `ui/compare.py`. One AI model against the
+  rules reader is allowed too, so comparing works with a single key.
 
 ## Open questions for the owner
 - Which AI keys will be available (Anthropic at minimum)?

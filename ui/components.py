@@ -173,6 +173,8 @@ def decision_card(r: dict) -> None:
 def ai_read_panel(r: dict) -> None:
     """Which reader read the invoice, how, and what it cost."""
     ai = r.get("ai")
+    if r.get("ai_notice"):  # the chosen AI reader couldn't be used (quota, daily limit, bad output): say why
+        st.warning(r["ai_notice"], icon=":material/hourglass_top:")
     if not ai:
         st.markdown(chip("Rules reader + OCR (no AI)", muted=True), unsafe_allow_html=True)
         return

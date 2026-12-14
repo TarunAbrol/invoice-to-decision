@@ -13,6 +13,7 @@ from engine.pipeline import STAGES, run
 from engine.reader import UnreadableDocument, ocr_available, render_pages
 from engine.settings import get_setting
 
+from .. import compare as compare_ui
 from .. import picker
 from ..components import (ai_read_panel, card_title, chip, decision_card, fields_view, pending_steps,
                           stepper_html, steps_from_result)
@@ -69,11 +70,14 @@ def _choose_invoice() -> tuple[bytes | None, str | None]:
 
 def _reader_bar() -> None:
     with st.container(key="card-reader"):
-        left, middle, right = st.columns([0.4, 0.34, 0.26], vertical_alignment="center")
+        left, middle, toggle, right = st.columns([0.32, 0.26, 0.19, 0.23], vertical_alignment="center")
         with left:
             picker.reader_picker()
         with middle:
             st.markdown(" ".join(chip(b, muted=True) for b in picker.selected_badges()), unsafe_allow_html=True)
+        with toggle:
+            st.toggle("Compare models", key="compare_mode",
+                      help="Run the same invoice through several readers side by side. Your workspace is unchanged.")
         with right:
             st.checkbox("Fresh read (skip cache)", key="fresh_read",
                         help="Re-read with the AI even if this file was read before. Costs a fresh AI call.")
@@ -95,10 +99,14 @@ def render(db: Path, policy: Policy, pace: float) -> None:
                 st.image(image, caption=name, width="stretch")
             else:
                 st.caption("Preview unavailable for this file.")
-        go = st.button("Run process", type="primary", disabled=not pdf_bytes, width="stretch",
-                       icon=":material/play_arrow:")
+        comparing = st.session_state.get("compare_mode", False)
+        go = st.button("Compare readers" if comparing else "Run process", type="primary", disabled=not pdf_bytes,
+                       width="stretch", icon=":material/compare_arrows:" if comparing else ":material/play_arrow:")
 
     with right:
+        if comparing:
+            compare_ui.render(pdf_bytes, name, policy, go)
+            return
         with st.container(key="card-live"):
             card_title("Live run", step=2)
             stepper = st.empty()

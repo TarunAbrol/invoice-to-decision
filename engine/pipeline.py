@@ -105,6 +105,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
         fields, meta = extract(rd.text, rd.images, pdf_bytes, model_id, fresh)
     result["fields"] = fields
     result["ai"] = meta["ai"]
+    result["ai_notice"] = meta["ai_notice"]   # why the AI reader was not used, in plain words (or None)
     cross = CrossCheck(**meta["cross_check"]) if meta.get("cross_check") else None
     read_box = {"consensus_factor": 1.0}
 

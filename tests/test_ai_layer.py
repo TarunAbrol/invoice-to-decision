@@ -166,3 +166,11 @@ def test_cached_reads_do_not_count_against_the_daily_limit(fake_model, monkeypat
     monkeypatch.setenv("AI_DAILY_LIMIT", "1")
     read_with_ai("fake", pdf(INVOICE_01), [], "")
     assert read_with_ai("fake", pdf(INVOICE_01), [], "").cached
+
+
+def test_quota_notice_is_on_the_result_for_the_interface(fresh_db, fake_model):
+    from engine.ai.base import AIQuotaError
+
+    fake_model["error"] = AIQuotaError("429")
+    r = run(pdf(INVOICE_01), INVOICE_01, db=fresh_db, model_id="fake", today=TODAY)
+    assert r["ai_notice"] == "Fake reader is busy or out of today's free quota. Used the rules reader; try another model."
