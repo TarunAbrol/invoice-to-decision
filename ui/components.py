@@ -20,7 +20,8 @@ from .theme import DECISION_STYLE, STATE_STYLE, icon
 
 INPUT_MODE_TEXT = {"pdf": "Read the PDF file directly", "images": "Read page images",
                    "text": "Read the text layer / OCR text"}
-FOOTER_TEXT = "Demo with fictional companies and invoices. Don't upload confidential documents."
+FOOTER_TEXT = ("Demo data: Microsoft's Wide World Importers sample, adapted for India. "
+               "Don't upload confidential documents.")
 
 
 def esc(value) -> str:
@@ -61,7 +62,8 @@ def decision_chip(decision: str, strong: bool = False) -> str:
     return html_chip.replace('class="itd-chip"', 'class="itd-chip itd-chip-strong"') if strong else html_chip
 
 
-def header(reader_label: str, workspace: str | None = None, ocr_ok: bool = True) -> None:
+def header(reader_label: str, workspace: str | None = None, ocr_ok: bool = True,
+           company: str = "Wide World Importers India Pvt Ltd") -> None:
     chips = [chip(f"Reader: {reader_label}", icon_name="spark")]
     if workspace:
         chips.append(chip(f"Workspace {workspace}", muted=True))
@@ -71,7 +73,7 @@ def header(reader_label: str, workspace: str | None = None, ocr_ok: bool = True)
   <div class="itd-brand">
     <div class="itd-logo">{icon("file", 22, "#ffffff", 2)}</div>
     <div><div class="itd-name">Invoice to Decision</div>
-         <div class="itd-tagline">Accounts payable automation · Wide World Importers India</div></div>
+         <div class="itd-tagline">Accounts payable · {esc(company)}</div></div>
   </div>
   <div class="itd-header-chips">{''.join(chips)}</div>
 </div>""", unsafe_allow_html=True)

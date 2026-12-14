@@ -1,4 +1,4 @@
-"""Compare mode on the Process tab: the same invoice through up to three AI models, plus the rules reader.
+"""Compare mode on the Process page: the same invoice through up to three AI models, plus the rules reader.
 
 One summary per reader (decision, confidence, time, tokens, cost), then a fields table where values that
 differ from the majority are highlighted, then one line saying whether the readers agree. Every reader

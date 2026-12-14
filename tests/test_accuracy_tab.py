@@ -52,6 +52,7 @@ def test_accuracy_tab_shows_saved_results_and_runs_new_ones(tmp_path, monkeypatc
     monkeypatch.setattr(evaluate, "evaluate", quick_evaluate)
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
     app.run()
+    app.switch_page("ui/pages/settings.py").run()                   # Model accuracy lives under Settings
     assert not app.exception
     page = " ".join(m.value for m in app.markdown)
     assert "decide all 13 correctly" in page                       # sentence built from the saved numbers

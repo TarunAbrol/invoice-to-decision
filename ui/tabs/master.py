@@ -1,4 +1,4 @@
-"""Master data: the vendor master, purchase orders with how much is billed, and the AP ledger."""
+"""Suppliers & POs: the supplier master, purchase orders with how much is billed, and the AP ledger."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,11 +12,10 @@ from ..components import card_title
 
 
 def render(db: Path) -> None:
-    vendors_tab, po_tab, ledger_tab = st.tabs(["Vendors", "Purchase orders", "AP ledger"])
+    vendors_tab, po_tab, ledger_tab = st.tabs(["Suppliers", "Purchase orders", "AP ledger"])
     with vendors_tab, st.container(key="card-master-vendors"):
-        card_title("Vendor master")
-        st.caption("Bank details here are the only ones the app will pay to. Any change must come through the "
-                   "vendor-update process, never from an invoice.")
+        card_title("Suppliers")
+        st.caption("The only bank details the app will pay to. Changes never come from an invoice.")
         st.dataframe(pd.DataFrame(store.vendors(db)), hide_index=True, width="stretch", column_config={
             "vendor_id": "ID", "vendor_name": "Vendor", "gstin": "GSTIN", "city": "City", "state_code": "State",
             "bank_account": "Bank account", "ifsc": "IFSC", "approved": "Approved", "phone_on_file": "Phone on file",

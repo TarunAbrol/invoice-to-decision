@@ -1,4 +1,4 @@
-"""The Work queue tab, driven like a person would: pick an action, give a reason, submit."""
+"""The Review page (work queue), driven like a person would: pick an action, give a reason, submit."""
 import json
 
 import pytest
@@ -46,10 +46,11 @@ def po_review(tmp_path, monkeypatch, fake_model):
 
 def open_app(model_id=None):
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
-    app.query_params["ws"] = WS
+    app.session_state["workspace_id"] = WS
     if model_id:
         app.session_state["model_id"] = model_id
     app.run()
+    app.switch_page("ui/pages/review.py").run()
     return app
 
 
@@ -65,7 +66,6 @@ def test_queue_tab_shows_the_held_invoice_with_its_actions(held_run):
     _, run_id = held_run
     app = open_app()
     assert not app.exception
-    assert [t.label for t in app.tabs][:2] == ["Process invoice", "Work queue"]   # fixed labels keep the open tab
     assert [m.value for m in app.metric][:3] == ["1", "0", "0"]                    # on hold, review, rejected
     assert app.radio(key=f"action-{run_id}").options == ["Keep on hold", "Release", "Reject as fraud"]
 
@@ -143,6 +143,7 @@ def test_reset_forgets_ai_drafts_and_suggestions_so_new_runs_dont_inherit_them(h
            f"suggestion-{run_id}": {"po_number": "PO-2026-0030", "reason": "old"}}
     for key, value in old.items():
         app.session_state[key] = value
-    next(b for b in app.button if b.label == "Reset demo data").click().run()
+    app.switch_page("ui/pages/settings.py").run()                  # Reset lives in Settings
+    app.button(key="reset_workspace").click().run()
     assert not app.exception
     assert not any(key in app.session_state for key in old)      # run #1 after a reset is a different invoice

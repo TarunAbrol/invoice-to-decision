@@ -98,7 +98,7 @@ def render(db: Path, minutes_per_invoice: float = kpis.MINUTES_PER_INVOICE) -> N
             empty_state("Nothing waiting for a person.")
         else:
             _runs_table(waiting[["id", "decision", "vendor", "invoice_number", "total", "headline"]])
-            st.caption("Resolve these on the Work queue tab.")
+            st.caption("Resolve these on the Review page.")
     with right, st.container(key="card-dash-chart"):
         card_title("Decisions")
         st.altair_chart(_decision_chart(done), width="stretch")

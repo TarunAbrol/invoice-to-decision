@@ -26,8 +26,8 @@ log = logging.getLogger(__name__)
 
 SAMPLES = {
     "01_litware_clean_po_match.pdf": "Clean PDF, PO matches",
-    "02_fabrikam_multiline_igst.pdf": "Services invoice, PO written as PO/2026/0155",
-    "03_northwind_cars_partial_bill.pdf": "Part-bill on a PO already 60% billed",
+    "02_fabrikam_multiline_igst.pdf": "Multi-line, IGST, PO written as PO/2026/2060",
+    "03_northwind_cars_partial_bill.pdf": "Part-bill on a PO already 65% billed",
     "04_northwind_cars_over_billing.pdf": "Next part-bill overshoots the PO",
     "05_litware_scanned_duplicate.pdf": "Scanned re-send of an invoice already paid",
     "06_graphic_design_scanned_no_po.pdf": "Scan with no PO number; two open POs",

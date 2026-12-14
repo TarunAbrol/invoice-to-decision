@@ -127,7 +127,7 @@ def render() -> None:
             "- The AI never approves, rejects or holds anything. It can also draft a vendor email (checked so it "
             "only uses figures from the invoice) and suggest a PO for a person to accept (checked by the rules).\n"
             "- Models are listed in `config/models.toml`: adding one is one block of settings. Each is scored on "
-            "the Accuracy tab before visitors see it.")
+            "Settings → Model accuracy before visitors see it.")
     with st.container(key="card-how-rules"):
         card_title("Every rule, in plain English")
         for stage, checks in RULES.items():

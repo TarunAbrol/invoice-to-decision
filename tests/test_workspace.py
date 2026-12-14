@@ -86,17 +86,3 @@ def test_temp_workspace_is_seeded_and_removed_afterwards(workspaces):
         assert db.exists()
     assert not db.exists()
     assert not workspaces.exists() or not any(workspaces.iterdir())   # never shows up as a visitor workspace
-
-
-def test_app_replaces_a_tampered_workspace_id(workspaces):
-    from streamlit.testing.v1 import AppTest
-
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
-    app.query_params["ws"] = "../../secrets"
-    app.run()
-    assert not app.exception
-    new_id = app.query_params["ws"]
-    new_id = new_id[0] if isinstance(new_id, list) else new_id
-    assert workspace.valid_id(new_id)
-    assert (workspaces / f"{new_id}.db").exists()
-    assert not (ROOT.parent / "secrets.db").exists()

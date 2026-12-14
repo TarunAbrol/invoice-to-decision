@@ -140,6 +140,6 @@ def store_runs_untouched(app) -> bool:
     """Comparing must not add runs to the visitor's own workspace."""
     from engine import store
 
-    ws_id = app.query_params["ws"]
+    ws_id = app.session_state["workspace_id"]
     ws_id = ws_id[0] if isinstance(ws_id, list) else ws_id
     return store.runs(workspace.db_path(ws_id)) == []

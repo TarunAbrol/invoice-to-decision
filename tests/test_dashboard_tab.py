@@ -21,10 +21,11 @@ def three_runs(tmp_path, monkeypatch):
     return db
 
 
-def open_app():
+def open_app(page="insights"):
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
-    app.query_params["ws"] = WS
+    app.session_state["workspace_id"] = WS
     app.run()
+    app.switch_page(f"ui/pages/{page}.py").run()
     return app
 
 
@@ -47,20 +48,18 @@ def test_dashboard_shows_every_kpi_for_the_workspace(three_runs):
 
 
 def test_minutes_per_invoice_is_an_editable_assumption(three_runs):
-    app = open_app()
-    minutes = app.number_input(key="minutes_per_invoice")
-    assert minutes.value == 6 and "assumption" in minutes.label.lower()
+    app = open_app("settings")                                              # the assumption is set in Settings
+    minutes = app.number_input(key="w_minutes")
+    assert minutes.value == 6 and "estimate" in minutes.help.lower()
     minutes.set_value(90).run()
+    app.switch_page("ui/pages/insights.py").run()
     assert metrics(app)["Hours saved"] == "1.5 h"
 
 
 def test_how_it_works_tab_explains_stages_rules_and_confidence(tmp_path, monkeypatch):
     monkeypatch.setattr(workspace, "WORKSPACES", tmp_path)
-    app = open_app()
+    app = open_app("how")
     assert not app.exception
-    labels = [t.label for t in app.tabs]                                     # includes Master data's sub-tabs
-    assert labels[:5] == ["Process invoice", "Work queue", "Dashboard", "Accuracy", "Master data"]
-    assert "How it works" in labels                                          # added after the existing tabs
     page = " ".join(m.value for m in app.markdown)
     assert how.AI_LINE in page
     assert "×0.6" in page and "×0.9" in page                                 # factors from the engine

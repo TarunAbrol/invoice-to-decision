@@ -77,9 +77,8 @@ def _run_card() -> None:
         selected = st.multiselect("Readers", options, default=[NONE], key="eval_readers", format_func=option_label)
         cached = st.checkbox("Use cached AI reads (free and instant)", value=True, key="eval_cached")
         helpers = st.checkbox("Also test the AI email drafts and PO suggestions", value=True, key="eval_assist")
-        st.caption("Processes the 13 labelled samples in order on fresh demo data, with today set to the "
-                   "scenario date, and scores every decision and 15 fields. Each AI reader makes up to 13 "
-                   "calls unless its reads are cached, plus about 5 for the email and PO checks.")
+        st.caption("Scores every decision and 15 fields on the 13 labelled samples. Up to ~18 AI calls per reader "
+                   "unless cached.")
         if not st.button("Run evaluation", type="primary", key="eval_run", disabled=not selected,
                          icon=":material/play_arrow:"):
             return
@@ -162,11 +161,7 @@ def render() -> None:
         st.markdown(f'<div class="itd-callout" style="border-color:#2457d6">{esc(evaluate.plain_english(evals))}'
                     f'</div>', unsafe_allow_html=True)
         st.dataframe(pd.DataFrame(evaluate.table_rows(evals)), hide_index=True, width="stretch")
-        st.caption("Core: the 9 familiar samples (01-09). Unseen: 4 layouts and situations the rules were not "
-                   "written for (10-13). A false approval is an invoice approved that should not have been, "
-                   "the costly error; it should be 0. Email drafts: AI drafts for the invoices that need the "
-                   "vendor that passed the fact check. PO suggestions: the right PO suggested where the rules "
-                   "reader can't match one (sample 11).")
+        st.caption("Core: samples 01–09. Unseen: new layouts 10–13. False approvals should always be 0.")
         st.download_button("Download results (CSV)", results_csv(evals), file_name="accuracy_results.csv",
                            mime="text/csv", icon=":material/download:")
     _detail(evals)

@@ -123,7 +123,7 @@ def _group_key(title: str) -> str:
 
 
 def reader_picker() -> None:
-    """The main picker (top of the Process tab): a menu button listing readers by family, with badges."""
+    """The main picker (top of the Process page): a menu button listing readers by family, with badges."""
     choices = _prepare()
     current = st.session_state["model_id"]
     notice = st.session_state.pop("picker_notice", None)
