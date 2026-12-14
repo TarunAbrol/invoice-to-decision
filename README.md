@@ -4,12 +4,17 @@
 checks it against the vendor master, the purchase orders and the payment ledger, and returns **Approve**,
 **Needs review**, **Reject** or **Hold**, with the reasons, the next action and, when the vendor has to fix
 something, the email to send. An AI model of your choice reads the invoice; the rules make every decision.
-Invoices that need a person wait in a work queue, every action is logged, and an Accuracy tab measures how well
-each reader does.
+Invoices that need a person wait on the Review page, every action is logged, and Model accuracy (in Settings)
+measures how well each reader does.
+
+People sign in with email and password, or try the demo as a guest. Each account's data is kept apart by
+Postgres row-level security in Supabase. The demo company is Microsoft's **Wide World Importers** sample data,
+adapted for India (rupees, GST, GSTINs, IFSC codes); an account can set its own company and import its own
+suppliers and purchase orders from CSV.
 
 **Live demo:** https://goodinvoice.streamlit.app
 
-![The Process invoice tab: a sample invoice, the live run of the seven stages and the decision](docs/process.png)
+![The Process invoice page: a sample invoice, the live run of the seven stages and the decision](docs/process.png)
 
 ## The seven stages
 
@@ -64,20 +69,20 @@ Thirteen labelled invoices: nine familiar ones the rules were written for, and f
 | # | What it tests | Expected |
 |---|---|---|
 | 01 | Clean PDF, printed PO, exact amount | Approve |
-| 02 | Services layout, IGST, PO printed as `PO/2026/0155` | Approve |
-| 03 | Part-bill on a PO that is already 60% billed | Approve (Rs 40,000 left on the PO) |
+| 02 | Multi-line, IGST, PO printed as `PO/2026/2060` | Approve |
+| 03 | Part-bill on a PO that is already 65% billed | Approve (Rs 1,31,750 left on the PO) |
 | 04 | The next part-bill overshoots the PO | Needs review, with approve-partial in the work queue |
-| 05 | Scan of an invoice already paid, numbered `APX/42` instead of `APX-0042` | Reject (duplicate) |
-| 06 | Scan, OCR misreads the GSTIN, no PO printed, two open POs | Approve (PO inferred, lower confidence) |
+| 05 | Scan of an invoice already in the ledger, numbered `LIT-2026-179` instead of `LIT/2026/0179` | Reject (duplicate) |
+| 06 | Scan, no PO printed, two open POs | Approve (PO inferred, lower confidence) |
 | 07 | Bank account differs from the vendor master; the invoice announces "new bank details" | Hold (call the vendor on the number on file) |
-| 08 | GST is Rs 23,600; 18% of Rs 1,20,000 is Rs 21,600 | Reject (vendor email drafted) |
+| 08 | GST is Rs 19,809.20; 18% of Rs 98,940 is Rs 17,809.20 | Reject (vendor email drafted) |
 | 09 | GST included in one total | Approve (tax back-calculated) |
 | 10 | Unseen layout with labels the rules reader doesn't know | Approve with an AI reader; Needs review with rules alone |
 | 11 | One bundled line and no PO number | Approve with an AI reader (PO inferred); Needs review with rules alone |
 | 12 | Phone photo of a printed invoice | Approve with an AI reader; Needs review with rules alone |
 | 13 | No invoice number printed | Needs review with every reader (a reader that invents a number fails) |
 
-Before a demo, press **Reset demo data** in the sidebar. Approvals post to the ledger, so run order matters for
+Before a demo, press **Reset** in Settings. Approvals post to the ledger, so run order matters for
 03 and 04, and re-running an approved invoice is correctly caught as a duplicate.
 
 ## Accuracy
@@ -132,14 +137,21 @@ python -m engine.evaluate --reader claude-haiku --assist   # an AI reader, plus 
    `ANTHROPIC_API_KEY = "..."`, `AI_DEFAULT_MODEL = "claude-haiku"`, `DEMO_TODAY = "2026-12-12"`.
 3. `packages.txt` installs Tesseract on the server. Every push to `main` redeploys.
 
-Each visitor gets a private workspace (the `?ws=` link), so people sharing the demo don't see each other's runs.
-The server's disk is temporary: workspaces reset on a restart and reseed from `data/*.csv`.
+**Sign-in and the database (Supabase).** Create a Supabase project, apply `supabase/migrations/` in order, and
+turn off **Confirm email** (Authentication → Sign In / Providers → Email). Then add `SUPABASE_URL`,
+`SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_DB_URL` (the **session pooler** connection string) to the app's
+secrets; see `.streamlit/secrets.toml.example`. On first start the app loads the demo company, and guest
+accounts idle for 7 days are removed. Without these settings the app runs in local mode: no sign-in, and each
+browser gets a private SQLite workspace remembered by a cookie.
 
 ## Layout
 
 ```
-app.py                    the Streamlit app: header, sidebar and tabs
-ui/                       tabs (process, work queue, dashboard, accuracy, master data, how it works), picker, styles
+app.py                    sign-in, navigation, header and sidebar
+ui/auth.py                sign-in page, session cookie, sign out
+ui/pages/, ui/tabs/       the pages (process, review, insights, suppliers & POs, settings, how it works)
+engine/accounts.py        guest and email accounts, sessions (tokens stored hashed)
+engine/company_data.py    your company, CSV import of suppliers and POs, back to the demo company
 engine/pipeline.py        the seven stages, the decision, confidence and explanations
 engine/rules.py           every check
 engine/reader.py          text layer or OCR; renders scanned pages
@@ -147,9 +159,12 @@ engine/extract.py         rules reader, AI reader and the cross-check
 engine/ai/                provider-agnostic AI layer: catalogue, providers, cache, daily limits, helpers
 engine/queue.py           work-queue actions
 engine/evaluate.py        accuracy evaluation on the labelled samples
-engine/store.py           SQLite: vendors, POs, ledger, runs, stage audit log, queue actions
+engine/store.py           vendors, POs, ledger, runs, stage audit log, queue actions
+engine/db.py              one SQL layer for SQLite (local, tests) and Supabase Postgres (row-level security)
+supabase/migrations/      the Postgres schema and its row-level security policies
 config/models.toml        the AI model catalogue
-data/*.csv                vendor master, purchase orders, seed ledger
+data/*.csv                vendor master, purchase orders, seed ledger (built from Wide World Importers; see
+                          data/wwi/NOTICE.md)
 invoices/, fixtures/      sample invoices, their printed values and expected decisions
 tests/                    pytest suite
 ```
@@ -161,4 +176,6 @@ tests/                    pytest suite
 - **3-way match:** check goods receipts as well as the PO before paying.
 - **Vendor portal for bank changes:** let vendors request bank-detail changes through a verified process, so a
   changed account on an invoice is never the only signal.
-- Demo with fictional companies and invoices. Don't upload confidential documents.
+- **Password reset and Google sign-in** are not in this version.
+- Demo data comes from Microsoft's Wide World Importers sample (MIT licence), adapted for India. Don't upload
+  confidential documents.

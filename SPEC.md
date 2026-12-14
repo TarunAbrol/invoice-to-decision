@@ -17,7 +17,9 @@ The owner will run you on their laptop. When you finish, the app must be live on
 | REJECT | Send it back to the vendor. The app drafts the email. |
 | HOLD | Do not pay: a fraud signal, such as changed bank details. |
 
-The demo buyer is a fictional Indian retailer, Northwind Retail Pvt Ltd (GSTIN `29AACCN4821K1Z9`). All amounts are in rupees; GST is 18%.
+The demo buyer is Wide World Importers India Pvt Ltd (GSTIN `29AAACW4127K1Z3`, Bengaluru), built from Microsoft's
+Wide World Importers sample data adapted for India (round 2, section 14). An account can set its own company
+instead. All amounts are in rupees; GST is 18%.
 
 **Files**
 
@@ -397,3 +399,19 @@ Plain, confident writing about the product:
 - No secrets in the repo or its history.
 
 **Demo walkthrough the app should make easy** (about 5 minutes; also in the README): process 01 (clean approve) → 07 (HOLD: changed bank account; who to call) → 05 (scan of an already-paid invoice caught as a duplicate despite a different number format) → 06 (scan with no PO: PO inferred, confidence drops) → 03 then 04 (partial billing, then over-billing with options; approve partial in the queue) → 08 (tax error, vendor email drafted) → 11 with the reader set to None (REVIEW) and then Claude Haiku (APPROVE, PO inferred) → 12 (phone photo read by the AI) → compare mode on sample 06 with two models → Accuracy tab comparing models on accuracy, time and cost → How it works tab.
+
+## 14. Round 2: accounts, a database, real sample data and a product UI
+
+- **Sign-in:** email + password (Supabase Auth) or Try the demo as a guest. A random session token in a 30-day
+  cookie; only its SHA-256 is stored. No password reset or Google sign-in in this round.
+- **Database:** Supabase Postgres, schema `goodinvoice`, not exposed through the Data API. Each statement for an
+  account runs as role `authenticated` with `auth.uid()` = the account, and row-level security limits it to its
+  own rows plus the shared demo rows (while it uses the demo company). SQLite stays for tests and local mode.
+- **Demo company:** Wide World Importers (13 suppliers, 2,074 POs, 8,367 PO lines, 2,072 paid invoices) in
+  rupees, with Indian GSTINs, states and IFSC codes and dates moved to 2026. The 13 samples were rebuilt on it.
+- **Your own data:** Settings sets the company (name, GSTIN) the checks use, imports suppliers and POs from CSV
+  (every problem named by file, row and column; nothing changes unless both files pass), or goes back to the demo.
+- **UI:** sidebar pages (Process invoice, Review, Insights, Suppliers & POs, Settings, How it works), no workspace
+  id in the URL, one-line captions.
+- Decision rules, thresholds and the strictest-wins order are unchanged.
+

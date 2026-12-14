@@ -9,6 +9,9 @@ google-genai>=3.9
 openai>=3.68
 pydantic>=2.7
 requests>=2.31
+# Supabase Postgres (only used when SUPABASE_DB_URL is set)
+psycopg[binary]>=3.2
+psycopg-pool>=3.2
 # only needed to regenerate the demo invoices (tools/make_invoices.py)
 reportlab>=4.0
 numpy>=1.26
