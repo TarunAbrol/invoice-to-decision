@@ -33,6 +33,8 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 - Found live: Streamlit Community Cloud strips cookies, so a reload signs out. Owner's call: leave it, say so in
   the README.
 - Owner decision: a new email account starts blank (no company, no demo rows); guests keep the demo.
+- Fixed live: a code update on Streamlit Cloud re-imports the app's modules, and sign-in fell back to the
+  local SQLite file. The connection pool is now kept in Streamlit's cache and handed back on every run.
 - Sample 06/12 supplier prefix GDI → GRD: older Tesseract (CI, Streamlit Cloud) read the I before the slash as l.
 - Owner to check on the live app: create an account, sign out, sign in (Claude doesn't type passwords there).
 - Re-run the Muse Ember accuracy check (Settings → Model accuracy) on the new samples.
