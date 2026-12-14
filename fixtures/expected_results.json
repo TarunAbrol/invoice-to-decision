@@ -122,7 +122,7 @@
           "action": null
         }
       ],
-      "example_headline": "GDI/2026/0001 from Graphic Design Institute matches PO-2026-0022; all checks passed (PO PO-2026-0022 was inferred, not printed).",
+      "example_headline": "GRD/2026/0087 from Graphic Design Institute matches PO-2026-0022; all checks passed (PO PO-2026-0022 was inferred, not printed).",
       "notes": "Scanned image only, no PO printed. Vendor has two open POs; PO-2026-0022 must be inferred (score about 1.00 vs 0.54 for PO-2026-0013). Confidence about 0.77-0.81 (image read x inferred PO, x0.95 more if the GSTIN needed an O->0 repair), still above the 0.70 floor. Without a reader for scans: REVIEW (unreadable).",
       "optional_check_ids": [
         "gstin"
@@ -266,7 +266,7 @@
       "optional_check_ids": [
         "gstin"
       ],
-      "example_headline": "GDI/2026/0002 from Graphic Design Institute matches PO-2026-0013; all checks passed.",
+      "example_headline": "GRD/2026/0088 from Graphic Design Institute matches PO-2026-0013; all checks passed.",
       "notes": "Phone photo of a printed invoice (tilted, shadowed, JPEG). PO printed. An AI vision reader should read it: APPROVE against PO-2026-0013 at confidence about 0.90. OCR quality on this photo varies."
     },
     {

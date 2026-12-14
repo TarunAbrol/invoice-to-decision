@@ -53,7 +53,8 @@ SUPPLIERS = {
             address="88 Old Airport Road, HAL 2nd Stage, Bengaluru 560008", pan="AAFCC3111M"),
     4: dict(name="Fabrikam Pvt Ltd", prefix="FAB", city="Tiruppur", state="33", std="421",
             address="SF 142, Avinashi Road, Tiruppur 641603", pan="AAACF4148N"),
-    5: dict(name="Graphic Design Institute", prefix="GDI", city="Kochi", state="32", std="484",
+    # GRD, not GDI: its invoices are the scanned samples, and older Tesseract reads a capital I before a slash as l.
+    5: dict(name="Graphic Design Institute", prefix="GRD", city="Kochi", state="32", std="484",
             address="2nd Floor, Infopark Phase 1, Kakkanad, Kochi 682042", pan="AAFCG5185E"),
     6: dict(name="Humongous Insurance", prefix="HUM", city="Mumbai", state="27", std="22",
             address="11th Floor, Nariman Bhavan, Nariman Point, Mumbai 400021", pan="AAACH6222Q"),

@@ -162,7 +162,7 @@ def specs() -> list[tuple]:
                 None))
 
     out.append(("12_graphic_design_phone_photo.pdf", gdi, mk.layout_classic,
-                mk.invoice(gdi, "GDI/2026/0002", "2026-12-11", "PO-2026-0013", mk.po_lines("PO-2026-0013")),
+                mk.invoice(gdi, "GRD/2026/0088", "2026-12-11", "PO-2026-0013", mk.po_lines("PO-2026-0013")),
                 "photo"))
 
     out.append(("13_adatum_missing_number.pdf", adc, mk.layout_classic,

@@ -392,7 +392,7 @@ def core_specs() -> list[tuple]:
                   invoice(lit, "LIT-2026-179", "2026-11-05", "PO-2026-2013", po_lines("PO-2026-2013")), "scan"))
 
     specs.append(("06_graphic_design_scanned_no_po.pdf", gdi, layout_classic,
-                  invoice(gdi, "GDI/2026/0001", "2026-12-09", None, po_lines("PO-2026-0022")), "scan"))
+                  invoice(gdi, "GRD/2026/0087", "2026-12-09", None, po_lines("PO-2026-0022")), "scan"))
 
     specs.append(("07_northwind_cars_bank_changed.pdf", nec, layout_letterhead,
                   invoice(nec, "NEC/2026/0004", "2026-12-08", "PO-2026-0020", po_lines("PO-2026-0020"),
