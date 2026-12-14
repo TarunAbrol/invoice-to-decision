@@ -92,6 +92,16 @@ def test_fact_check_flags_invented_amounts_and_numbers():
     assert problems == ["amount Rs 2,50,000", "amount 1,000.50", "number BL-1220", "number PO-2026-0999"]
 
 
+def test_fact_check_flags_figures_written_as_bare_digits():
+    draft = "Please re-issue for 175000 before GST. Your invoice 98765 is on hold."
+    assert assist.fact_check(draft, FACTS_04) == ["number 175000", "number 98765"]
+
+
+def test_fact_check_accepts_bare_digits_from_the_facts_and_years():
+    draft = "Your invoice 1219 bills 190000 before GST; please reply by January 2027 with 3 copies."
+    assert assist.fact_check(draft, FACTS_04) == []
+
+
 # ---------------- drafting with AI ----------------
 def test_draft_with_an_invented_amount_is_discarded(fake_model):
     fake_model["replies"] = [email_reply("BL-1219", "We will pay Rs 1,75,000 now.")]
@@ -119,6 +129,14 @@ def test_a_failed_draft_says_why_and_keeps_the_template(fake_model):
     fake_model["error"] = AIReadError("network down")
     draft = assist.draft_vendor_email("fake", FACTS_04)
     assert not draft["ok"] and not draft["discarded"] and draft["note"].startswith("AI draft unavailable")
+
+
+def test_any_provider_failure_keeps_the_template_and_gives_no_suggestion(fresh_db, fake_model):
+    result = rules_run(fresh_db, "11_sunrise_bundled_implied_po.pdf")      # REVIEW: no PO matched
+    fake_model["error"] = RuntimeError("unexpected SDK error")              # not one of the AI errors
+    draft = assist.draft_vendor_email("fake", FACTS_04)
+    assert not draft["ok"] and draft["note"].startswith("AI draft unavailable")
+    assert suggest_for(fresh_db, result) is None
 
 
 def test_without_an_ai_model_there_is_no_draft():

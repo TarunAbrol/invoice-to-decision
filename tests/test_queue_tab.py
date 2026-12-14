@@ -134,3 +134,15 @@ def test_without_an_ai_reader_only_the_template_is_offered(po_review):
     submit(app, run_id)
     assert queue.open_items(db) == []
     assert any("Which purchase order does SI-2026-0412" in c.value for c in app.code)   # the email to send
+
+
+def test_reset_forgets_ai_drafts_and_suggestions_so_new_runs_dont_inherit_them(held_run):
+    _, run_id = held_run
+    app = open_app()
+    old = {f"draft-{run_id}-result": {"ok": True, "text": "Dear Cobalt..."}, f"qdraft-{run_id}-result": {"ok": False},
+           f"suggestion-{run_id}": {"po_number": "PO-2026-0178", "reason": "old"}}
+    for key, value in old.items():
+        app.session_state[key] = value
+    next(b for b in app.button if b.label == "Reset demo data").click().run()
+    assert not app.exception
+    assert not any(key in app.session_state for key in old)      # run #1 after a reset is a different invoice

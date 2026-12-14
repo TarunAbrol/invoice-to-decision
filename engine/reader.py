@@ -22,6 +22,7 @@ import pdfplumber
 
 MIN_TEXT_CHARS = 40  # below this, treat the page as scanned
 SCANS_KEPT = 8       # scans whose page images and OCR text stay in memory
+SCAN_CACHE_BYTES = 64 * 1024 * 1024   # and at most this much page-image data (about 1.5 MB per page)
 
 # Windows installers put Tesseract here without always adding it to PATH.
 TESSERACT_FALLBACK_PATHS = [Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
@@ -123,6 +124,15 @@ def forget_scans() -> None:
         _scans.clear()
 
 
+def _scan_bytes(entry: tuple) -> int:
+    return sum(len(png) for png in entry[0])
+
+
+def scans_kept_bytes() -> int:
+    with _scans_lock:
+        return sum(_scan_bytes(e) for e in _scans.values())
+
+
 def _render_and_ocr(file_hash: str, pdf_bytes: bytes) -> tuple[list[bytes], str, float | None]:
     """Page images, OCR text and OCR confidence of a scan. The same scan is often read several times (an AI
     pre-read, compare mode, evaluations), so recent results are reused. The key includes which Tesseract is
@@ -137,7 +147,9 @@ def _render_and_ocr(file_hash: str, pdf_bytes: bytes) -> tuple[list[bytes], str,
         hit = (tuple(images), *_ocr(images))
         with _scans_lock:
             _scans[key] = hit
-            while len(_scans) > SCANS_KEPT:
+            # oldest first, until both limits hold (a scan bigger than the whole budget isn't kept at all)
+            while _scans and (len(_scans) > SCANS_KEPT
+                              or sum(_scan_bytes(e) for e in _scans.values()) > SCAN_CACHE_BYTES):
                 _scans.popitem(last=False)
     images, text, conf = hit
     return list(images), text, conf

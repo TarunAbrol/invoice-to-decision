@@ -151,9 +151,22 @@ def evaluate(reader_id: str | None, allow_cache: bool = True, on_progress=None, 
     summary["label"] = _label(reader_id)
     summary["cached_reads_allowed"] = allow_cache
     reader_key = reader_id or "none"
-    if not inject_golden:
+    not_saved = _why_not_saved(summary, inject_golden)
+    if not not_saved:
         shared.save_eval(reader_key, summary, results)
-    return {"reader": reader_key, "label": summary["label"], "summary": summary, "results": results}
+    return {"reader": reader_key, "label": summary["label"], "summary": summary, "results": results,
+            "saved": not not_saved, "not_saved": not_saved}
+
+
+def _why_not_saved(summary: dict, inject_golden: bool) -> str | None:
+    """Why this evaluation must not become the reader's published score (None if it can)."""
+    if inject_golden:
+        return "a test run with the known fields"
+    n = summary["ai_fallbacks"]
+    if n:   # those invoices were read by the rules reader, so the numbers aren't the model's
+        return (f"{n} of {summary['n_total']} invoices fell back to the rules reader (daily limit, quota, key or "
+                f"network), so this isn't {summary['label']}'s score. Not saved; try again later.")
+    return None
 
 
 # ---------------- the AI helpers as extra checks ----------------
@@ -241,6 +254,8 @@ def summarize(results: list[dict]) -> dict:
 # ---------------- reporting ----------------
 def _reader_sentence(ev: dict) -> str:
     s, rules = ev["summary"], ev["reader"] == "none"
+    if s.get("ai_fallbacks") and not rules:
+        return f"{ev['label']}: {ev.get('not_saved') or 'some reads fell back to the rules reader.'}"
     name = "Rules alone" if rules else ev["label"]
     unseen_missed = s["n_unseen"] - s["correct_unseen"]
     if rules and s["correct_core"] == s["n_core"] and s["false_approvals"] == 0 and unseen_missed \
@@ -316,6 +331,8 @@ def main(argv: list[str] | None = None) -> int:
               f"fields {r['fields_correct']}/{len(FIELD_NAMES)}" + (f"  ({r['notice']})" if r["notice"] else ""))
     print()
     print(plain_english([ev]))
+    if ev["not_saved"] and ev["summary"]["ai_fallbacks"]:
+        return 3                                     # not a measurement of the model
     return 1 if ev["summary"]["false_approvals"] else 0
 
 

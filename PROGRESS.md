@@ -21,11 +21,12 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M5 | Work queue | done (03 then 04, approve partial: PO-2026-0150 shows ₹0 remaining) |
 | M6 | Accuracy tab + CLI | done (rules reader: 10/13, 0 false approvals, 92% fields) |
 | M6b | AI email drafts + AI PO suggestions | done (fact check, rules-checked suggestions, Accept suggestion) |
-| M7 | GitHub, Actions, Streamlit Cloud | done on our side (Actions runs pytest + run_all on every push); deploy is the owner's sign-in |
+| M7 | GitHub, Actions, Streamlit Cloud | done (Actions runs pytest + run_all on every push; live at https://goodinvoice.streamlit.app) |
 | M8 | Polish + README | done (How it works tab, dashboard KPIs, DEMO_TODAY, README, phone layout, screenshot) |
 
 ## Next
-- Owner: deploy on Streamlit Community Cloud (steps below), then check the live app.
+- Owner: add the secrets on Streamlit Cloud (Manage app → Settings → Secrets; no redeploy needed), at least
+  `DEMO_TODAY = "2026-12-12"` and any AI keys.
 - With keys: evaluate each AI model on the Accuracy tab, set `passed_eval` for those that pass, and add their
   rows to the README accuracy table.
 
@@ -75,7 +76,18 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 - `DEMO_TODAY` (ISO date, env or secret) pins "today" for every run; an invalid value is ignored.
 - README screenshot: `docs/process.png` (sample 07 at 1440 px wide).
 
+- Final review fixes: an AI reply with an empty line description or tax type no longer crashes a run, and any
+  unexpected error shows a plain message (nothing approved). Any provider failure becomes a read error (the
+  rules reader takes over). The work queue refuses to approve or release an invoice already in the ledger
+  from another run. An evaluation where the AI fell back is not saved as that model's score. A bad
+  `models.toml` block is skipped and logged instead of crashing. Reset forgets AI drafts and suggestions. The
+  email fact check also catches figures written as bare digits. Remembered OCR scans stay under 64 MB.
+- Claude: `max_tokens` is 16000 because Haiku 5.5 and Sonnet 5.5 think by default and thinking counts against
+  it; a reply cut off at the limit, or declined, is a read error instead of a wasted repair round.
+
 ## Deploy steps for the owner (Streamlit Community Cloud)
+Done: the app is live at https://goodinvoice.streamlit.app (deployed without Advanced settings; it runs fine on
+Community Cloud's default Python). Every push to `main` redeploys it. Steps kept for a fresh deploy:
 1. share.streamlit.io → sign in with the TarunAbrol GitHub account → **Create app** → repo
    `TarunAbrol/invoice-to-decision`, branch `main`, main file `app.py`, subdomain `invoice-to-decision`.
 2. **Advanced settings**: choose **Python 3.12** (Community Cloud defaults to a newer Python; the version

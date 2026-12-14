@@ -150,6 +150,10 @@ WORD = re.compile(r"(?<![\w/-])[A-Za-z0-9]+(?:[-/][A-Za-z0-9]+)*(?![\w/-])")
 # A PO number written with a space: "PO 2026/0150", "PO No. 2026-150"
 PO_WITH_SPACE = re.compile(r"\bPO[\s#:.]+(?:No\.?\s*)?20\d{2}\s*[-/]?\s*\d{1,5}\b", re.I)
 TEXT_DATE = re.compile(r"\d{1,2}[-/][A-Za-z]{3,9}[-/]\d{2,4}")   # 4-Dec-2026
+# Any other run of 3 or more digits standing on its own ("175000", "invoice 98765"): not part of a date,
+# a decimal, a digit-grouped amount or a document number. A year such as 2027 is left alone.
+BARE_NUMBER = re.compile(r"(?<![\w/.,:-])\d{3,}(?![\w/-]|[.,:]\d)")
+YEAR = re.compile(r"(?:19|20)\d{2}")
 
 
 def _amounts(text: str) -> list[tuple[str, float]]:
@@ -160,6 +164,13 @@ def _amounts(text: str) -> list[tuple[str, float]]:
         if digits:
             found.append((m.group(0).strip(" ,."), float(digits)))
     return found
+
+
+def _bare_numbers(text: str) -> list[str]:
+    """Bare digit runs in the text that the amount pattern didn't already take, in order."""
+    taken = [m.span() for m in AMOUNT.finditer(text)]
+    return [m.group(0) for m in BARE_NUMBER.finditer(text)
+            if not any(start <= m.start() < end for start, end in taken) and not YEAR.fullmatch(m.group(0))]
 
 
 def _is_number_id(word: str) -> bool:
@@ -210,6 +221,11 @@ def fact_check(draft: str, facts: dict) -> list[str]:
     problems = [f"amount {shown}" for shown, value in _amounts(draft)
                 if not any(abs(value - known) <= AMOUNT_SLACK for known in known_amounts)]
     problems += [f"number {shown}" for shown, key in _identifiers(draft) if key not in known_ids]
+    # a bare figure is fine if it is a known amount, or the digits of a known number (1219 from BL-1219)
+    known_digits = {d.lstrip("0") for d in re.findall(r"\d+", known_text)}
+    problems += [f"number {digits}" for digits in _bare_numbers(draft)
+                 if digits.lstrip("0") not in known_digits
+                 and not any(abs(float(digits) - known) <= AMOUNT_SLACK for known in known_amounts)]
     return problems
 
 
@@ -232,6 +248,10 @@ def _ask(spec: ModelSpec, prompt: str, schema: dict, name: str, parse):
     except AIQuotaError:
         limits.record_quota_error(spec.id)
         raise
+    except AIReadError:
+        raise
+    except Exception as e:  # anything else from a provider SDK: the helper is unavailable, the page carries on
+        raise AIReadError(f"{type(e).__name__}: {e}") from e
     return value
 
 

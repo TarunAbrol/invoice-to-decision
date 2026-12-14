@@ -50,6 +50,8 @@ class GeminiReader(BaseReader):
             if e.code == 429:  # RESOURCE_EXHAUSTED: busy, or out of the free tier's daily quota
                 raise AIQuotaError(f"rate limited ({e.status or e.code})") from e
             raise AIReadError(f"{type(e).__name__} {e.code}: {e.message or e.status}") from e
+        except Exception as e:  # network failures after the SDK's retries are not APIErrors
+            raise AIReadError(f"{type(e).__name__}: {e}") from e
         return response.text or "", _usage(response.usage_metadata)
 
 

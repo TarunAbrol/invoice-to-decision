@@ -121,6 +121,11 @@ def fields_from_ai(ai: InvoiceFields) -> dict:
     out = extract_rules("")  # same shape, all empty
     out.update(ai.model_dump())
     out["source"] = "ai"
+    # The schema lets the AI leave a line's description or a tax line's type empty; the rules expect text.
+    for item in out["line_items"]:
+        item["description"] = item.get("description") or ""
+    for tax in out["tax_lines"]:
+        tax["type"] = tax.get("type") or "unlabelled"     # the GST type check then sends it to a person
     if out["vendor_gstin"]:
         out["vendor_gstin"], out["vendor_gstin_repaired"] = gst.repair(out["vendor_gstin"])
     if out["tax_lines"]:

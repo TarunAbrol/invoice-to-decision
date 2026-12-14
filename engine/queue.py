@@ -79,6 +79,22 @@ def _chosen_po(db: Path, result: dict, po_number: str | None, policy: Policy) ->
     return norm_po(po_number)
 
 
+def _refuse_if_already_paid(db: Path, run_id: int, result: dict, policy: Policy) -> None:
+    """Raise ValueError if another run already put this invoice in the ledger. Catches the same invoice
+    processed twice before either run was resolved: approving the second would pay it twice. (A second
+    submit for this same run is refused by the queue-status guard in resolve.)"""
+    vendor = {"vendor_id": result["vendor_id"]} if result.get("vendor_id") else None
+    others = [r for r in store.ledger(db) if r["source_run"] != run_id]
+    checks = rules.check_duplicates(result.get("fields") or {}, vendor, others, [], policy)
+    dup = next((c for c in checks if c["id"] == "dup" and c["action"] == "REJECT"), None)
+    if dup:
+        row = next(r for r in others if r["id"] == dup["data"]["ledger_id"])
+        run = f" by run #{row['source_run']}" if row.get("source_run") else ""
+        raise ValueError(f"This invoice is already in the ledger ({row['invoice_number'] or 'no number'}, "
+                         f"{rs(row['total'])}, added{run}). Approving it again would pay it twice: reject it as "
+                         "a duplicate instead.")
+
+
 def _ledger_row(db: Path, run_id: int, result: dict, action: str, reason: str,
                 po_number: str | None = None) -> tuple[dict | None, str]:
     """The ledger row an action adds (None if it adds none), and its status."""
@@ -130,6 +146,8 @@ def resolve(db: Path, run_id: int, action: str, reason: str | None, *, confirmed
         reason = f"{po_number}: {reason}"   # the audit trail shows which PO was accepted
 
     ledger_row, status = _ledger_row(db, run_id, result, action, reason, po_number)
+    if ledger_row:
+        _refuse_if_already_paid(db, run_id, result, policy or Policy())
     resolution = {"run_id": run_id, "action": action, "reason": reason,
                   "amount": ledger_row["total"] if ledger_row else None,
                   "created_at": datetime.now().isoformat(timespec="seconds")}

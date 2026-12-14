@@ -90,8 +90,10 @@ def _run_card() -> None:
             def progress(n: int, count: int, file: str, i=i, label=label) -> None:
                 bar.progress((i * count + n) / (len(selected) * count), text=f"{label}: {file} ({n + 1} of {count})")
 
-            evaluate.evaluate(None if reader == NONE else reader, allow_cache=cached, on_progress=progress,
-                              assist=helpers)
+            ev = evaluate.evaluate(None if reader == NONE else reader, allow_cache=cached, on_progress=progress,
+                                   assist=helpers)
+            if not ev.get("saved", True):
+                st.warning(ev["not_saved"], icon=":material/warning:")
         bar.progress(1.0, text=f"Evaluated {len(selected)} reader{'s' if len(selected) > 1 else ''}.")
         st.session_state["eval_shown"] = selected
 

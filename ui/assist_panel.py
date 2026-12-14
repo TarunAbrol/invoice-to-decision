@@ -16,6 +16,19 @@ from engine.ai.base import AIReadError
 from engine.config import Policy
 
 
+def _stored_for_a_run(key) -> bool:
+    """A stored draft ("draft-3-result", "qdraft-3-result") or suggestion ("suggestion-3"), not a button."""
+    key = str(key)
+    return (key.startswith(("draft-", "qdraft-")) and key.endswith("-result")) or key.startswith("suggestion-")
+
+
+def forget_all() -> None:
+    """Drop every stored draft and suggestion. Called on reset: run ids start again at #1, so a stored
+    draft would otherwise appear under a different invoice."""
+    for key in [k for k in st.session_state if _stored_for_a_run(k)]:
+        del st.session_state[key]
+
+
 def ai_draft(result: dict, key: str, model_id: str | None) -> None:
     """A "Draft with AI" button for an invoice that needs the vendor, and the draft (or why there is none)."""
     if not model_id or not assist.vendor_reason(result):

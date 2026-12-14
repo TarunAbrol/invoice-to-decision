@@ -15,7 +15,7 @@ from ..base import AIQuotaError, AIReadError, AIRequest, BaseReader, ModelSpec, 
 
 TIMEOUT_S = 45.0
 MAX_RETRIES = 1          # one retry on 429 / 5xx; the SDK backs off between attempts
-MAX_TOKENS = 4000
+MAX_TOKENS = 16000       # Haiku 5.5 and Sonnet 5.5 think by default, and thinking counts against this limit
 
 
 def _b64(data: bytes) -> str:
@@ -54,5 +54,11 @@ class AnthropicReader(BaseReader):
             raise AIQuotaError(f"rate limited ({e.status_code})") from e
         except anthropic.APIError as e:  # bad key, network, overload after the retry, bad request
             raise AIReadError(f"{type(e).__name__}: {getattr(e, 'api_message', None) or e}") from e
+        # A reply cut off by the token limit is half a JSON object; a repair round would fail the same way.
+        if message.stop_reason == "max_tokens":
+            raise AIReadError("the reply hit the token limit before the JSON was finished")
+        # A declined request has no invoice fields to read.
+        if message.stop_reason == "refusal":
+            raise AIReadError("the model declined to read this document")
         text = "".join(block.text for block in message.content if getattr(block, "type", "") == "text")
         return text, Usage(message.usage.input_tokens, message.usage.output_tokens)

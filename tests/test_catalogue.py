@@ -35,6 +35,50 @@ model = "x"
     assert [m.id for m in catalogue.load_catalogue(path)] == ["good"]
 
 
+GOOD_BLOCK = """
+[[model]]
+id = "good"
+label = "Good"
+provider = "anthropic"
+model = "claude-haiku-5-5"
+"""
+
+
+def test_a_block_with_a_value_of_the_wrong_type_is_skipped_and_logged(tmp_path, caplog):
+    path = tmp_path / "models.toml"
+    path.write_text(GOOD_BLOCK + """
+[[model]]
+id = "quoted-price"
+label = "Price typed as text"
+provider = "anthropic"
+model = "x"
+input_price_per_mtok = "0.10"
+
+[[model]]
+id = "quoted-flag"
+label = "Flag typed as text"
+provider = "anthropic"
+model = "x"
+enabled = "false"
+""", encoding="utf-8")
+    assert [m.id for m in catalogue.load_catalogue(path)] == ["good"]       # "false" must not enable a model
+    assert "input_price_per_mtok" in caplog.text and "enabled" in caplog.text
+
+
+def test_whole_number_prices_and_unquoted_dates_are_accepted(tmp_path):
+    path = tmp_path / "models.toml"
+    path.write_text(GOOD_BLOCK + "input_price_per_mtok = 2\npassed_eval = 2026-12-20\n", encoding="utf-8")
+    spec = catalogue.load_catalogue(path)[0]
+    assert spec.input_price_per_mtok == 2.0 and spec.passed_eval == "2026-12-20"
+
+
+def test_a_file_that_isnt_valid_toml_lists_no_models_instead_of_failing(tmp_path, caplog):
+    path = tmp_path / "models.toml"
+    path.write_text(GOOD_BLOCK + 'label = "missing quote\n', encoding="utf-8")
+    assert catalogue.load_catalogue(path) == []
+    assert "models.toml" in caplog.text
+
+
 def test_model_is_available_only_when_its_key_is_set(monkeypatch):
     haiku = next(m for m in catalogue.load_catalogue() if m.id == "claude-haiku")
     assert not catalogue.is_available(haiku)

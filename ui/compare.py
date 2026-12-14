@@ -6,6 +6,8 @@ runs in its own temporary workspace, so comparing never changes the visitor's le
 """
 from __future__ import annotations
 
+import logging
+
 import streamlit as st
 
 from engine import compare
@@ -85,6 +87,11 @@ def _run(pdf_bytes: bytes, name: str, policy: Policy, selected: list[str]) -> No
                                            policy=policy, on_progress=progress)
         except UnreadableDocument as e:
             status.update(label=str(e), state="error")
+            return
+        except Exception:                    # a bug must never show a visitor a traceback
+            logging.getLogger(__name__).exception("Compare failed for %s", name)
+            status.update(label="Something went wrong while comparing. Nothing was approved; try again.",
+                          state="error")
             return
         status.update(label=f"Compared {len(columns)} readers on {name}", state="complete")
     st.session_state["compare"] = {"name": name, "columns": columns}

@@ -148,3 +148,26 @@ def test_a_racing_second_submit_is_refused_by_the_database(fresh_db, monkeypatch
         queue.resolve(fresh_db, r["run_id"], "approve", "Second reviewer approves")
     assert len(store.ledger(fresh_db)) == ledger_after_first
     assert len(store.resolutions(fresh_db, r["run_id"])) == 1
+
+
+def ledger_rows_for(db, invoice_number):
+    return [r for r in store.ledger(db) if r["invoice_number"] == invoice_number]
+
+
+def test_the_same_invoice_cant_be_released_twice_from_the_queue(fresh_db):
+    first, second = process(fresh_db, "07"), process(fresh_db, "07")      # processed twice before either was resolved
+    queue.resolve(fresh_db, first["run_id"], "release", "Called Evergreen on the master number", confirmed_call=True)
+    with pytest.raises(ValueError, match="already in the ledger"):
+        queue.resolve(fresh_db, second["run_id"], "release", "Called Evergreen on the master number",
+                      confirmed_call=True)
+    assert len(ledger_rows_for(fresh_db, "EFM/2026/1142")) == 1             # paid once
+    assert item(fresh_db, second["run_id"])["resolutions"] == []            # still open: reject it as a duplicate
+
+
+def test_the_same_invoice_cant_be_approved_twice_from_the_queue(fresh_db):
+    first, second = process(fresh_db, "13"), process(fresh_db, "13")      # no invoice number: REVIEW twice
+    queue.resolve(fresh_db, first["run_id"], "approve", "Vendor confirmed the invoice by phone")
+    with pytest.raises(ValueError, match="already in the ledger"):
+        queue.resolve(fresh_db, second["run_id"], "approve", "Vendor confirmed the invoice by phone")
+    assert len([r for r in store.ledger(fresh_db) if r["source_run"] in (first["run_id"], second["run_id"])]) == 1
+    queue.resolve(fresh_db, second["run_id"], "reject", "Duplicate of the one approved earlier")   # still possible

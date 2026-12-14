@@ -3,6 +3,7 @@ and get the decision with its reasons, next action and vendor email."""
 from __future__ import annotations
 
 import hmac
+import logging
 import time
 from pathlib import Path
 
@@ -18,6 +19,10 @@ from .. import picker
 from ..assist_panel import ai_draft
 from ..components import (ai_read_panel, card_title, chip, decision_card, fields_view, first_page_image, pending_steps,
                           stepper_html, steps_from_result)
+
+RUN_FAILED = ("Something went wrong while processing this invoice. Nothing was approved or added to the "
+              "ledger. Try again, or choose another reader.")
+log = logging.getLogger(__name__)
 
 SAMPLES = {
     "01_apex_clean_po_match.pdf": "Clean PDF, PO matches",
@@ -130,6 +135,10 @@ def _run_live(db: Path, pdf_bytes: bytes, name: str, policy: Policy, pace: float
     except UnreadableDocument as e:
         st.session_state.pop("last", None)
         st.error(str(e), icon=":material/error:")
+    except Exception:                        # a bug must never show a visitor a traceback, or look like a decision
+        log.exception("Run failed for %s", name)
+        st.session_state.pop("last", None)
+        st.error(RUN_FAILED, icon=":material/error:")
 
 
 def _result_cards() -> None:

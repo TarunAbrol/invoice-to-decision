@@ -50,3 +50,15 @@ def test_a_remembered_scan_is_not_used_once_tesseract_is_gone(monkeypatch):
     monkeypatch.setattr(reader, "find_tesseract", lambda: None)
     again = reader.read_pdf(pdf(SCAN))
     assert again.method == "none" and again.images             # page images are still there for an AI reader
+
+
+def test_remembered_scans_stay_within_a_memory_budget(monkeypatch):
+    calls = []
+    real_ocr = reader._ocr
+    monkeypatch.setattr(reader, "_ocr", lambda pages: calls.append(len(pages)) or real_ocr(pages))
+    one_page = len(reader.render_pages(pdf(SCAN))[0])
+    monkeypatch.setattr(reader, "SCAN_CACHE_BYTES", one_page - 1)      # a budget smaller than this scan
+    reader.forget_scans()
+    reader.read_pdf(pdf(SCAN)), reader.read_pdf(pdf(SCAN))
+    assert len(calls) == 2                                          # too big to keep: read again, not kept
+    assert reader.scans_kept_bytes() == 0

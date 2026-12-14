@@ -16,14 +16,14 @@ PNG = b"\x89PNG fake"
 class StubAnthropicMessages:
     """Stands in for client.messages: records the call and replies with fixed JSON (or raises)."""
 
-    def __init__(self, reply='{"invoice_number": "X-1"}', error=None):
-        self.reply, self.error, self.calls = reply, error, []
+    def __init__(self, reply='{"invoice_number": "X-1"}', error=None, stop_reason="end_turn"):
+        self.reply, self.error, self.stop_reason, self.calls = reply, error, stop_reason, []
 
     def create(self, **kwargs):
         self.calls.append(kwargs)
         if self.error:
             raise self.error
-        return SimpleNamespace(content=[SimpleNamespace(type="text", text=self.reply)],
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text=self.reply)], stop_reason=self.stop_reason,
                                usage=SimpleNamespace(input_tokens=1200, output_tokens=150))
 
 
@@ -65,6 +65,20 @@ def test_anthropic_repair_round_replays_the_bad_reply_then_the_note():
     assert roles == ["user", "assistant", "user"]
     assert messages.calls[0]["messages"][1]["content"] == "{bad"
     assert messages.calls[0]["messages"][2]["content"] == "Fix it."
+
+
+def test_anthropic_leaves_room_for_thinking_in_the_token_limit():
+    # Haiku 5.5 and Sonnet 5.5 think by default, and thinking counts against max_tokens.
+    reader, messages = anthropic_reader()
+    reader.ask(AIRequest(prompt="Read this.", input_mode="pdf", pdf_bytes=PDF))
+    assert messages.calls[0]["max_tokens"] >= 16000
+
+
+@pytest.mark.parametrize("stop_reason, words", [("max_tokens", "token limit"), ("refusal", "declined")])
+def test_anthropic_cut_off_or_declined_replies_become_read_errors(stop_reason, words):
+    reader, _ = anthropic_reader(reply='{"invoice_num', stop_reason=stop_reason)
+    with pytest.raises(AIReadError, match=words):
+        reader.ask(AIRequest(prompt="Read this.", input_mode="pdf", pdf_bytes=PDF))
 
 
 def test_anthropic_rate_limit_becomes_quota_error():
@@ -171,6 +185,13 @@ def test_gemini_other_api_errors_become_read_errors():
     with pytest.raises(AIReadError) as caught:
         reader.ask(AIRequest(prompt="Read this.", input_mode="pdf", pdf_bytes=PDF))
     assert not isinstance(caught.value, AIQuotaError)
+
+
+def test_gemini_network_errors_become_read_errors():
+    reader, _ = gemini_reader(error=ConnectionError("connection reset"))      # not a google APIError
+    with pytest.raises(AIReadError) as caught:
+        reader.ask(AIRequest(prompt="Read this.", input_mode="pdf", pdf_bytes=PDF))
+    assert "connection reset" in str(caught.value)
 
 
 def test_gemini_client_uses_45s_timeout_and_one_retry(monkeypatch):

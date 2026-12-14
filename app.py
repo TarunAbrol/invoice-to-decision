@@ -12,7 +12,7 @@ import streamlit as st
 from engine import kpis, store
 from engine.config import Policy
 from engine.reader import ocr_available
-from ui import picker, state, theme
+from ui import assist_panel, picker, state, theme
 from ui.components import footer, header
 from ui.tabs import accuracy, dashboard, how, master, process
 from ui.tabs import queue as queue_tab
@@ -45,6 +45,7 @@ def sidebar() -> tuple[Policy, float, float]:
                      help="Restores vendors, POs and ledger, and clears the run history, in your workspace only."):
             store.reset(db)
             st.session_state.pop("last", None)
+            assist_panel.forget_all()
             st.toast("Demo data reset for your workspace.", icon=":material/check_circle:")
         st.caption(f"Workspace `{state.workspace_id()}`: your runs are private to this link. "
                    "Bookmark it to come back to them; unused workspaces are cleared after 7 days.")

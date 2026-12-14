@@ -103,6 +103,17 @@ def test_rate_limits_wait_and_retry_instead_of_falling_back(fake_model, monkeypa
     assert_perfect_reader_score(ev)
 
 
+def test_an_evaluation_where_the_ai_fell_back_is_not_saved_as_the_models_score(fake_model):
+    from engine.ai.base import AIReadError
+
+    fake_model["error"] = AIReadError("401 invalid key")          # every read falls back to the rules reader
+    ev = evaluate.evaluate("fake")
+    assert ev["summary"]["ai_fallbacks"] == 13
+    assert not ev["saved"] and "fell back" in ev["not_saved"]
+    assert shared.latest_eval("fake") is None                     # no badge, no headline from rules-reader results
+    assert "fell back" in evaluate.plain_english([ev])
+
+
 def helper_answers(request):
     """The fake model's answers to the AI helpers: a PO suggestion, or an email with no figures in it."""
     if request.schema_name == "po_suggestion":

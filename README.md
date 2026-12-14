@@ -7,7 +7,7 @@ something, the email to send. An AI model of your choice reads the invoice; the 
 Invoices that need a person wait in a work queue, every action is logged, and an Accuracy tab measures how well
 each reader does.
 
-**Live demo:** https://invoice-to-decision.streamlit.app
+**Live demo:** https://goodinvoice.streamlit.app
 
 ![The Process invoice tab: a sample invoice, the live run of the seven stages and the decision](docs/process.png)
 
