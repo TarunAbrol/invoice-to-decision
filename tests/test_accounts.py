@@ -1,0 +1,64 @@
+"""Accounts and sessions: guests and email accounts, and a session cookie that is never stored as written.
+Runs on the local shared database (the same SQL runs on Supabase, where these tables are server-only)."""
+import hashlib
+from datetime import datetime, timedelta, timezone
+
+from engine import accounts, shared
+
+
+def rows(table):
+    with shared.connect() as c:
+        return c.execute(f"SELECT * FROM {table}").fetchall()
+
+
+def test_trying_the_demo_makes_a_guest_with_a_session():
+    account, token = accounts.create_guest()
+    assert account["kind"] == "guest" and account["display_name"] == "Guest"
+    assert accounts.account_for_token(token)["id"] == account["id"]
+
+
+def test_the_session_token_is_stored_hashed_never_as_written():
+    _, token = accounts.create_guest()
+    [session] = rows("sessions")
+    assert session["token_hash"] == hashlib.sha256(token.encode()).hexdigest()
+    assert token not in str(rows("sessions")) and token not in str(rows("accounts"))
+    assert len(token) >= 40                                            # 32 random bytes
+
+
+def test_a_revoked_session_no_longer_signs_in():
+    _, token = accounts.create_guest()
+    accounts.revoke(token)
+    assert accounts.account_for_token(token) is None
+
+
+def test_an_expired_session_no_longer_signs_in():
+    _, token = accounts.create_guest()
+    later = datetime.now(timezone.utc) + timedelta(days=accounts.SESSION_DAYS, minutes=1)
+    assert accounts.account_for_token(token, now=later) is None
+    assert rows("sessions") == []                                      # and is cleaned up
+
+
+def test_unknown_or_malformed_tokens_sign_nobody_in():
+    accounts.create_guest()
+    for token in (None, "", "not-a-token", "x" * 5000):
+        assert accounts.account_for_token(token) is None
+
+
+def test_signing_in_again_finds_the_same_account():
+    first = accounts.password_account("auth-user-1", "asha@example.com")
+    again = accounts.password_account("auth-user-1", "asha@example.com")
+    assert first["id"] == again["id"] and first["kind"] == "password" and first["email"] == "asha@example.com"
+    assert accounts.password_account("auth-user-9", "other@example.com")["id"] != first["id"]
+
+
+def test_a_guest_who_signs_up_keeps_their_work():
+    guest, _ = accounts.create_guest()
+    account = accounts.password_account("auth-user-2", "ravi@example.com", guest_id=guest["id"])
+    assert account["id"] == guest["id"] and account["kind"] == "password"
+
+
+def test_a_session_signs_in_its_own_account_only():
+    a, token_a = accounts.create_guest()
+    b, token_b = accounts.create_guest()
+    assert accounts.account_for_token(token_a)["id"] == a["id"]
+    assert accounts.account_for_token(token_b)["id"] == b["id"] != a["id"]

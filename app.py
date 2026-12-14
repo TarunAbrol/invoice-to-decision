@@ -12,14 +12,16 @@ import streamlit as st
 from engine import kpis, store
 from engine.config import Policy
 from engine.reader import ocr_available
-from ui import assist_panel, picker, state, theme
+from ui import assist_panel, auth, picker, state, theme
 from ui.components import footer, header
 from ui.tabs import accuracy, dashboard, how, master, process
 from ui.tabs import queue as queue_tab
 
 st.set_page_config(page_title="Invoice to Decision", page_icon=":material/receipt_long:", layout="wide")
 theme.apply()
-db = state.workspace_db()   # this visitor's own runs, ledger and queue
+auth.prepare_database()
+who = auth.gate()           # the sign-in page until someone signs in (none in local mode)
+db = who.workspace          # this person's own runs, ledger and queue
 
 
 def sidebar() -> tuple[Policy, float, float]:
@@ -47,8 +49,13 @@ def sidebar() -> tuple[Policy, float, float]:
             st.session_state.pop("last", None)
             assist_panel.forget_all()
             st.toast("Demo data reset for your workspace.", icon=":material/check_circle:")
-        st.caption(f"Workspace `{state.workspace_id()}`: your runs are private to this link. "
-                   "Bookmark it to come back to them; unused workspaces are cleared after 7 days.")
+        if who.kind == "local":
+            st.caption(f"Workspace `{state.workspace_id()}`: your runs are private to this link. "
+                       "Bookmark it to come back to them; unused workspaces are cleared after 7 days.")
+        else:
+            st.caption(f"Signed in as {who.name}")
+            if st.button("Sign out", icon=":material/logout:", width="stretch"):
+                auth.sign_out()
     policy = Policy(tolerance_pct=tolerance_pct, tolerance_abs=float(tolerance_abs), max_invoice_age_days=int(max_age))
     return policy, pace, float(minutes)
 

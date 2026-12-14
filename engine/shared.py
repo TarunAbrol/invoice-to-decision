@@ -4,6 +4,8 @@ ai_cache    = AI reads, keyed by (file hash, model id), so the same invoice is n
 ai_usage    = fresh AI reads per day, for the daily limit that protects the owner's keys.
 ai_failures = quota errors per model per day; a model with 3 is hidden for the rest of the day.
 eval_runs   = accuracy evaluations, one row per reader per run.
+accounts    = who can sign in (guest or email), and sessions = their sign-in cookies, stored hashed (accounts.py).
+              The company profile lives on the same Supabase row; a local workspace keeps its own (store.py).
 """
 from __future__ import annotations
 
@@ -24,6 +26,12 @@ CREATE TABLE IF NOT EXISTS ai_usage (day TEXT PRIMARY KEY, fresh_reads INTEGER);
 CREATE TABLE IF NOT EXISTS ai_failures (day TEXT, model_id TEXT, quota_errors INTEGER, PRIMARY KEY (day, model_id));
 CREATE TABLE IF NOT EXISTS eval_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, reader TEXT, started_at TEXT, summary_json TEXT, results_json TEXT);
+CREATE TABLE IF NOT EXISTS accounts (
+  id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))), kind TEXT NOT NULL, auth_user_id TEXT UNIQUE,
+  email TEXT, display_name TEXT, created_at TEXT, last_seen_at TEXT);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+  created_at TEXT, expires_at TEXT);
 """
 
 
