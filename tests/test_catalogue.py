@@ -1,0 +1,87 @@
+"""The model catalogue (config/models.toml): what is available, what visitors see, and the cost badges."""
+from engine.ai import catalogue
+from engine.ai.base import Usage
+
+from conftest import fake_spec
+
+
+def test_repo_catalogue_loads():
+    ids = [m.id for m in catalogue.load_catalogue()]
+    assert "claude-haiku" in ids and "claude-sonnet" in ids
+
+
+def test_catalogue_skips_bad_blocks(tmp_path):
+    path = tmp_path / "models.toml"
+    path.write_text('''
+[[model]]
+id = "good"
+label = "Good"
+family = "Claude"
+provider = "anthropic"
+model = "claude-haiku-5-5"
+api_key_env = "ANTHROPIC_API_KEY"
+
+[[model]]
+id = "no-provider"
+label = "Missing provider"
+model = "x"
+
+[[model]]
+id = "odd"
+label = "Unknown provider"
+provider = "carrier-pigeon"
+model = "x"
+''', encoding="utf-8")
+    assert [m.id for m in catalogue.load_catalogue(path)] == ["good"]
+
+
+def test_model_is_available_only_when_its_key_is_set(monkeypatch):
+    haiku = next(m for m in catalogue.load_catalogue() if m.id == "claude-haiku")
+    assert not catalogue.is_available(haiku)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    assert catalogue.is_available(haiku)
+
+
+def test_model_without_a_model_id_is_never_available():
+    assert not catalogue.is_available(fake_spec(model=""))
+
+
+def test_only_models_with_a_passed_evaluation_are_listed(monkeypatch):
+    tested, untested = fake_spec(id="tested"), fake_spec(id="untested", passed_eval="")
+    monkeypatch.setattr(catalogue, "load_catalogue", lambda path=None: [tested, untested])
+    assert [m.id for m in catalogue.listed_models()] == ["tested"]
+    assert catalogue.experimental_models() == []
+    monkeypatch.setenv("SHOW_UNTESTED", "true")
+    assert [m.id for m in catalogue.experimental_models()] == ["untested"]
+
+
+def test_cost_usd_uses_price_per_million_tokens():
+    spec = fake_spec(input_price_per_mtok=0.10, output_price_per_mtok=0.50)
+    assert abs(catalogue.cost_usd(Usage(3000, 1000), spec) - 0.0008) < 1e-12
+
+
+def test_cost_badge_from_measured_tokens():
+    assert catalogue.cost_badge(fake_spec(), Usage(3000, 1000)) == "~$0.0008/invoice"
+
+
+def test_unverified_price_shows_price_not_set():
+    spec = fake_spec(verified=False, prices_checked="", input_price_per_mtok=0.0, output_price_per_mtok=0.0)
+    assert catalogue.cost_badge(spec, Usage(3000, 1000)) == "price not set"
+
+
+def test_free_model_badge_never_says_zero_dollars():
+    spec = fake_spec(free_tier=True, input_price_per_mtok=0.0, output_price_per_mtok=0.0)
+    assert catalogue.cost_badge(spec, Usage(3000, 1000)) == "Free, limited"
+
+
+def test_default_model_prefers_setting_then_claude_haiku(monkeypatch):
+    haiku, other = fake_spec(id="claude-haiku"), fake_spec(id="other")
+    monkeypatch.setattr(catalogue, "load_catalogue", lambda path=None: [haiku, other])
+    assert catalogue.default_model_id() == "claude-haiku"
+    monkeypatch.setenv("AI_DEFAULT_MODEL", "other")
+    assert catalogue.default_model_id() == "other"
+
+
+def test_no_default_model_when_nothing_is_listed(monkeypatch):
+    monkeypatch.setattr(catalogue, "load_catalogue", lambda path=None: [])
+    assert catalogue.default_model_id() is None

@@ -17,6 +17,7 @@ import pandas as pd
 import streamlit as st
 
 from engine import store
+from engine.ai import catalogue
 from engine.config import INVOICES, Policy
 from engine.pipeline import STAGES, run
 from engine.reader import _render_pages
@@ -47,10 +48,13 @@ with st.sidebar:
     st.header("Invoice to Decision")
     st.caption("Vendor invoice PDF in, reasoned AP decision out.")
     base = Policy()
-    use_llm = st.toggle("Use LLM reader (Claude)", value=base.use_llm, disabled=not base.use_llm,
-                        help="Set ANTHROPIC_API_KEY to enable. The rules reader always runs as a cross-check.")
-    if not base.use_llm:
-        st.caption("Rules reader only. Add ANTHROPIC_API_KEY to turn on the LLM reader.")
+    listed = catalogue.listed_models()
+    options = [None] + [m.id for m in listed]
+    labels = {None: "None (rules + OCR, no AI)", **{m.id: m.label for m in listed}}
+    default = catalogue.default_model_id()
+    model_id = st.selectbox("AI reader", options, index=options.index(default) if default in options else 0,
+                            format_func=lambda k: labels[k],
+                            help="The AI only reads the invoice; the rules decide. The rules reader always runs as a cross-check.")
     st.subheader("Policy")
     tol_pct = st.slider("PO over-billing tolerance (%)", 0.0, 5.0, base.tolerance_pct, 0.5)
     tol_abs = st.number_input("...capped at (Rs)", 0, 50000, int(base.tolerance_abs), 500)
@@ -63,8 +67,7 @@ with st.sidebar:
         st.session_state.pop("last", None)
         st.success("Demo data reset.")
 
-policy = Policy(tolerance_pct=tol_pct, tolerance_abs=float(tol_abs), max_invoice_age_days=int(max_age),
-                use_llm=use_llm, llm_model=base.llm_model)
+policy = Policy(tolerance_pct=tol_pct, tolerance_abs=float(tol_abs), max_invoice_age_days=int(max_age))
 
 tab_run, tab_dash, tab_data = st.tabs(["Process invoice", "Dashboard", "Master data"])
 
@@ -162,7 +165,7 @@ with tab_run:
                               ev["checks"])
                     if pace:
                         time.sleep(pace)
-            result = run(pdf_bytes, name, policy, on_stage=on_stage)
+            result = run(pdf_bytes, name, policy, model_id=model_id, on_stage=on_stage)
             st.session_state["last"] = result
         elif st.session_state.get("last"):
             r = st.session_state["last"]

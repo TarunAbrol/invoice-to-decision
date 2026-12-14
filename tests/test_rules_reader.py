@@ -13,8 +13,9 @@ MONEY = ["subtotal", "tax_total", "total"]
 
 
 def rules_fields(file):
-    rd = read_pdf(pdf(file))
-    fields, _meta = extract(rd.text, rd.images, False, None)
+    data = pdf(file)
+    rd = read_pdf(data)
+    fields, _meta = extract(rd.text, rd.images, data, model_id=None)
     return fields
 
 

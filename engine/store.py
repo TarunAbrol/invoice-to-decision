@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS ledger (
 CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT, finished_at TEXT, duration_ms INTEGER,
   file_name TEXT, file_hash TEXT, decision TEXT, vendor TEXT, invoice_number TEXT, total REAL,
-  po_number TEXT, headline TEXT, result_json TEXT);
+  po_number TEXT, headline TEXT, result_json TEXT, ai_model TEXT, ai_input_mode TEXT, ai_input_tokens INTEGER,
+  ai_output_tokens INTEGER, ai_cost_usd REAL, ai_latency_ms INTEGER);
 CREATE TABLE IF NOT EXISTS stages (
   run_id INTEGER, idx INTEGER, name TEXT, status TEXT, started_at TEXT, duration_ms INTEGER,
   summary TEXT, detail_json TEXT);
@@ -116,12 +117,15 @@ def log_stage(run_id, idx, name, status, started_at, duration_ms, summary, detai
 
 def finish_run(run_id, result: dict, duration_ms: int):
     f = result.get("fields", {})
+    ai = result.get("ai") or {}
     with conn() as c:
         c.execute("""UPDATE runs SET finished_at=?, duration_ms=?, decision=?, vendor=?, invoice_number=?, total=?,
-                     po_number=?, headline=?, result_json=? WHERE id=?""",
+                     po_number=?, headline=?, result_json=?, ai_model=?, ai_input_mode=?, ai_input_tokens=?,
+                     ai_output_tokens=?, ai_cost_usd=?, ai_latency_ms=? WHERE id=?""",
                   (datetime.now().isoformat(timespec="seconds"), duration_ms, result["decision"],
                    result.get("vendor_name"), f.get("invoice_number"), f.get("total"), result.get("po_matched"),
-                   result.get("headline"), json.dumps(result, default=str), run_id))
+                   result.get("headline"), json.dumps(result, default=str), ai.get("model_id"), ai.get("input_mode"),
+                   ai.get("input_tokens"), ai.get("output_tokens"), ai.get("cost_usd"), ai.get("latency_ms"), run_id))
 
 
 def runs():

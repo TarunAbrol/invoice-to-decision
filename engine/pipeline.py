@@ -41,10 +41,14 @@ def consensus_check(cross: CrossCheck) -> tuple[dict | None, float]:
     return rules.chk("consensus", "Readers agree", "pass", "AI and rules readers agree on number, PO and amounts."), 1.0
 
 
-def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, on_stage=None, today: date | None = None,
-        fields_override: dict | None = None) -> dict:
-    """Process one invoice. fields_override is a test/evaluation hook: use these fields instead of reading
-    the document (every check and the decision run exactly as normal)."""
+def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, model_id: str | None = None,
+        fresh: bool = False, on_stage=None, today: date | None = None, fields_override: dict | None = None) -> dict:
+    """Process one invoice.
+
+    model_id: catalogue id of the AI reader, or None for rules + OCR only. fresh: skip the AI cache.
+    fields_override is a test/evaluation hook: use these fields instead of reading the document
+    (every check and the decision run exactly as normal).
+    """
     policy = policy or Policy()
     store.ensure()
     emit = on_stage or (lambda e: None)
@@ -81,8 +85,8 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, on_stage
         checks = []
         if fields_override is not None:
             how = f"{how}; fields supplied directly instead of reading"
-        elif rd.method == "none" and policy.use_llm and rd.images:
-            how = "No text layer and no OCR available: the LLM will read the page image directly"
+        elif rd.method == "none" and model_id and rd.images:
+            how = "No text layer and no OCR available: the AI reader will read the page image directly"
         elif rd.method == "none":
             checks.append(rules.chk("read", "Readable", "fail", "No text found and no LLM to read the image. "
                                     "Needs a person or a better scan.", "REVIEW"))
@@ -94,17 +98,18 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, on_stage
     # 2. extract
     if fields_override is not None:
         fields = copy.deepcopy(fields_override)
-        meta = {"reader": "injected", "cross_check": None, "llm_error": None}
+        meta = {"reader": "injected", "cross_check": None, "ai": None, "ai_notice": None}
     else:
-        fields, meta = extract(rd.text, rd.images, policy.use_llm, policy.llm_model)
+        fields, meta = extract(rd.text, rd.images, pdf_bytes, model_id, fresh)
     result["fields"] = fields
+    result["ai"] = meta["ai"]
     cross = CrossCheck(**meta["cross_check"]) if meta.get("cross_check") else None
     read_box = {"consensus_factor": 1.0}
 
     def s_extract():
         checks = []
-        if meta.get("llm_error"):
-            checks.append(rules.chk("llm", "LLM reader", "warn", f"LLM unavailable ({meta['llm_error']}); used rules reader.", None))
+        if meta["ai_notice"]:  # AI reader unavailable: the person sees why the rules reader was used instead
+            checks.append(rules.chk("ai", "AI reader", "warn", meta["ai_notice"]))
         if cross:
             check, read_box["consensus_factor"] = consensus_check(cross)
             if check:

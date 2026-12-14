@@ -60,14 +60,14 @@ def file_sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _render_pages(pdf_bytes: bytes, dpi: int = 300) -> list[bytes]:
+def render_pages(pdf_bytes: bytes, dpi: int = 300, max_pages: int | None = None) -> list[bytes]:
     """Render PDF pages to PNG bytes. Prefers pypdfium2 (pip-only), falls back to poppler's pdftoppm."""
     try:
         import pypdfium2 as pdfium  # type: ignore
 
         pdf = pdfium.PdfDocument(pdf_bytes)
         out = []
-        for i in range(len(pdf)):
+        for i in range(min(len(pdf), max_pages or len(pdf))):
             img = pdf[i].render(scale=dpi / 72).to_pil().convert("L")
             buf = io.BytesIO()
             img.save(buf, format="PNG")
@@ -81,7 +81,10 @@ def _render_pages(pdf_bytes: bytes, dpi: int = 300) -> list[bytes]:
         src = Path(tmp) / "in.pdf"
         src.write_bytes(pdf_bytes)
         subprocess.run(["pdftoppm", "-r", str(dpi), "-gray", "-png", str(src), f"{tmp}/p"], check=True)
-        return [p.read_bytes() for p in sorted(Path(tmp).glob("p*.png"))]
+        return [p.read_bytes() for p in sorted(Path(tmp).glob("p*.png"))][:max_pages]
+
+
+_render_pages = render_pages  # older name, kept for callers that still use it
 
 
 def _ocr(png_pages: list[bytes]) -> tuple[str, float | None]:
@@ -122,7 +125,7 @@ def read_pdf(pdf_bytes: bytes) -> ReadResult:
         return ReadResult(text=text, method="text-layer", pages=pages, file_hash=h)
 
     # Scanned: render and OCR. Keep the images so an LLM with vision can read them too.
-    images = _render_pages(pdf_bytes)
+    images = render_pages(pdf_bytes)
     ocr_text, conf = _ocr(images)
     notes = []
     if not ocr_text.strip():

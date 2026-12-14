@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +34,3 @@ class Policy:
     infer_min_margin: float = 0.15
     # Possible-duplicate window (same vendor, same total, different number).
     dup_window_days: int = 7
-    # Use an LLM for extraction when an API key is present.
-    use_llm: bool = field(default_factory=lambda: bool(os.environ.get("ANTHROPIC_API_KEY")))
-    llm_model: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5"))
