@@ -9,6 +9,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from engine import company_data, store
 from engine.config import INVOICES, Policy
 from engine.pipeline import STAGES, run
 from engine.reader import UnreadableDocument, ocr_available
@@ -52,9 +53,11 @@ def _passcode_ok() -> bool:
     return bool(typed) and hmac.compare_digest(typed, expected)
 
 
-def _choose_invoice() -> tuple[bytes | None, str | None]:
-    source = st.segmented_control("Source", ["Sample invoice", "Upload a PDF"], default="Sample invoice",
-                                  key="source", label_visibility="collapsed") or "Sample invoice"
+def _choose_invoice(own_data: bool) -> tuple[bytes | None, str | None]:
+    # with its own suppliers and POs an account sees no samples: they are billed to the demo company
+    source = "Upload a PDF" if own_data else (
+        st.segmented_control("Source", ["Sample invoice", "Upload a PDF"], default="Sample invoice",
+                             key="source", label_visibility="collapsed") or "Sample invoice")
     if source == "Sample invoice":
         choice = st.selectbox("Sample", list(SAMPLES), key="sample",
                               format_func=lambda k: f"{k[:2]} · {SAMPLES[k]}")
@@ -80,7 +83,21 @@ def _reader_bar() -> None:
                         help="Re-read with the AI even if this file was read before. Costs a fresh AI call.")
 
 
+def _setup_card() -> None:
+    """A new account has no company or suppliers yet, so there is nothing to check an invoice against."""
+    with st.container(key="card-setup"):
+        card_title("Set up your workspace")
+        st.info("Add your company and import your suppliers and purchase orders in Settings. Then upload "
+                "supplier invoices here. To try the sample invoices first, switch to the demo company there.",
+                icon=":material/settings:")
+        st.page_link("ui/pages/settings.py", label="Open Settings", icon=":material/arrow_forward:")
+
+
 def render(db: Path, policy: Policy, pace: float) -> None:
+    company = company_data.company(db)
+    if not company["name"] or not store.vendors(db):
+        _setup_card()
+        return
     _reader_bar()
     if not ocr_available():
         st.info("OCR not available on this server: scanned invoices are read by the AI reader, "
@@ -89,7 +106,7 @@ def render(db: Path, policy: Policy, pace: float) -> None:
     left, right = st.columns([0.4, 0.6], gap="medium")
     with left, st.container(key="card-input"):
         card_title("Choose an invoice", step=1)
-        pdf_bytes, name = _choose_invoice()
+        pdf_bytes, name = _choose_invoice(company["uses_own_data"])
         if pdf_bytes:
             image = first_page_image(pdf_bytes)
             if image:

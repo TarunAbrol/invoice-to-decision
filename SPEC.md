@@ -403,14 +403,18 @@ Plain, confident writing about the product:
 ## 14. Round 2: accounts, a database, real sample data and a product UI
 
 - **Sign-in:** email + password (Supabase Auth) or Try the demo as a guest. A random session token in a 30-day
-  cookie; only its SHA-256 is stored. No password reset or Google sign-in in this round.
+  cookie; only its SHA-256 is stored. No password reset or Google sign-in in this round. Streamlit Community
+  Cloud strips cookies before they reach the app, so there a reload signs out (owner's call: leave it, say so).
 - **Database:** Supabase Postgres, schema `goodinvoice`, not exposed through the Data API. Each statement for an
   account runs as role `authenticated` with `auth.uid()` = the account, and row-level security limits it to its
   own rows plus the shared demo rows (while it uses the demo company). SQLite stays for tests and local mode.
-- **Demo company:** Wide World Importers (13 suppliers, 2,074 POs, 8,367 PO lines, 2,072 paid invoices) in
+- **Demo company:** Wide World Importers (13 suppliers, 2,074 POs, 8,367 PO lines, 2,017 paid invoices) in
   rupees, with Indian GSTINs, states and IFSC codes and dates moved to 2026. The 13 samples were rebuilt on it.
 - **Your own data:** Settings sets the company (name, GSTIN) the checks use, imports suppliers and POs from CSV
   (every problem named by file, row and column; nothing changes unless both files pass), or goes back to the demo.
+  A new email account starts blank: no company and no demo rows, and Process invoice asks it to set up in
+  Settings first; with its own data it uploads invoices and sees no samples. A guest, and a guest who signs
+  up, keeps the demo company.
 - **UI:** sidebar pages (Process invoice, Review, Insights, Suppliers & POs, Settings, How it works), no workspace
   id in the URL, one-line captions.
 - Decision rules, thresholds and the strictest-wins order are unchanged.

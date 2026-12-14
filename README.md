@@ -9,8 +9,9 @@ measures how well each reader does.
 
 People sign in with email and password, or try the demo as a guest. Each account's data is kept apart by
 Postgres row-level security in Supabase. The demo company is Microsoft's **Wide World Importers** sample data,
-adapted for India (rupees, GST, GSTINs, IFSC codes); an account can set its own company and import its own
-suppliers and purchase orders from CSV.
+adapted for India (rupees, GST, GSTINs, IFSC codes). Guests get the demo company. A new account starts empty:
+it sets its own company and imports its own suppliers and purchase orders from CSV, or switches to the demo
+company to try the sample invoices.
 
 **Live demo:** https://goodinvoice.streamlit.app
 
@@ -177,5 +178,7 @@ tests/                    pytest suite
 - **Vendor portal for bank changes:** let vendors request bank-detail changes through a verified process, so a
   changed account on an invoice is never the only signal.
 - **Password reset and Google sign-in** are not in this version.
+- **Staying signed in:** Streamlit Community Cloud doesn't pass cookies to the app, so reloading the page signs
+  you out. Sign in again and your data is still there; a guest's work is lost on reload.
 - Demo data comes from Microsoft's Wide World Importers sample (MIT licence), adapted for India. Don't upload
   confidential documents.

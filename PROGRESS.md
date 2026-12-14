@@ -24,16 +24,17 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M7 | GitHub, Actions, Streamlit Cloud | done (Actions runs pytest + run_all on every push; live at https://goodinvoice.streamlit.app) |
 | M8 | Polish + README | done (How it works tab, dashboard KPIs, DEMO_TODAY, README, phone layout, screenshot) |
 
-| R2 | Round 2 (branch `v2`): WWI India data, storage layer, Supabase schema + RLS, company + CSV import, sign-in (email + demo guest), pages UI | done locally (325 passed, run_all ALL AS EXPECTED); Supabase project and deploy pending |
+| R2 | Round 2: WWI India data, storage layer, Supabase schema + RLS, company + CSV import, sign-in (email + demo guest), pages UI, blank new accounts | live on Supabase (project goodinvoice); CI green |
 
 ## Next (round 2, 2026-12-15)
-- Owner: reconnect Claude's Supabase connector to the **new** Supabase account (the connected one belongs to
-  another app and must not be touched). Then Claude creates the project, applies `supabase/migrations/`, runs
-  the security advisors and the RLS tests (`TEST_DATABASE_URL`, tests/pg).
-- Owner, in the Supabase dashboard: turn off Confirm email; copy the session-pooler connection string, project URL
-  and publishable key into Streamlit Secrets (`SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`).
-- Merge `v2` into `main` (redeploys the live app), then check on the live app: sign up, sign out and back in,
-  Try the demo, process 01–13, import the CSV templates, back to the demo.
+- Done: Supabase project `goodinvoice` (migrations, advisors, live RLS check), Secrets set by the owner, `v2`
+  merged into `main`. Live check: demo data loaded (13 suppliers, 2,074 POs, 8,367 PO lines, 2,017 ledger rows),
+  Try the demo works, sample 06 APPROVE with the AI reader + OCR cross-check.
+- Found live: Streamlit Community Cloud strips cookies, so a reload signs out. Owner's call: leave it, say so in
+  the README.
+- Owner decision: a new email account starts blank (no company, no demo rows); guests keep the demo.
+- Sample 06/12 supplier prefix GDI → GRD: older Tesseract (CI, Streamlit Cloud) read the I before the slash as l.
+- Owner to check on the live app: create an account, sign out, sign in (Claude doesn't type passwords there).
 - Re-run the Muse Ember accuracy check (Settings → Model accuracy) on the new samples.
 - Owner decisions on 2026-12-15: Google sign-in dropped; medium UI pass (pages wrap the existing views).
 

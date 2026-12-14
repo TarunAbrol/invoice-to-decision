@@ -2,7 +2,7 @@
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from engine import company_data, gst, workspace
+from engine import company_data, gst, store, workspace
 from ui import state
 
 from conftest import ROOT
@@ -60,3 +60,48 @@ def test_a_bad_company_gstin_is_explained_and_changes_nothing(app):
     assert any("not a valid GSTIN" in e.value for e in app.error)
     db = workspace.db_path(app.session_state["workspace_id"])
     assert company_data.company(db)["name"] == "Wide World Importers India Pvt Ltd"
+
+
+# ---------------- a new email account: blank until it sets itself up ----------------
+def make_blank(db):
+    """What a new email account starts with in Supabase: no company and none of the demo data."""
+    with store.conn(db) as c:
+        for table in ("resolutions", "stages", "runs", "ledger", "po_lines", "purchase_orders", "vendors"):
+            c.execute(f"DELETE FROM {table}")
+        c.execute("INSERT INTO accounts (id, company_name, company_gstin, company_state, uses_own_data) "
+                  "VALUES (1, '', '', '', 1) ON CONFLICT (id) DO UPDATE SET company_name = '', company_gstin = '', "
+                  "company_state = '', uses_own_data = 1")
+
+
+@pytest.fixture
+def blank_app(app):
+    make_blank(workspace.db_path(app.session_state["workspace_id"]))
+    app.run()
+    return app
+
+
+def header_tagline(app):
+    return next(m.value for m in app.markdown if 'class="itd-tagline"' in m.value)
+
+
+def test_a_new_account_sees_no_invoices_until_it_is_set_up(blank_app):
+    open_page(blank_app, "process")
+    assert "sample" not in [s.key for s in blank_app.selectbox]
+    assert not blank_app.file_uploader
+    assert '<div class="itd-tagline">Accounts payable</div>' in header_tagline(blank_app)   # no company yet
+    assert any("Settings" in i.value for i in blank_app.info)
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_every_page_opens_for_a_new_account(blank_app, name):
+    open_page(blank_app, name)
+
+
+def test_once_set_up_an_account_uploads_its_own_invoices_and_sees_no_samples(blank_app):
+    db = workspace.db_path(blank_app.session_state["workspace_id"])
+    company_data.set_company(db, "Acme Traders Pvt Ltd", ACME_GSTIN)
+    assert company_data.import_own_data(db, company_data.VENDORS_TEMPLATE, company_data.POS_TEMPLATE) == []
+    open_page(blank_app, "process")
+    assert "sample" not in [s.key for s in blank_app.selectbox]
+    assert blank_app.file_uploader
+    assert "Acme Traders Pvt Ltd" in header_tagline(blank_app)

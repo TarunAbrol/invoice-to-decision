@@ -38,7 +38,8 @@ def create_guest() -> tuple[dict, str]:
 
 def password_account(auth_user_id: str, email: str, guest_id: str | None = None) -> dict:
     """The account of a Supabase Auth user, made the first time they sign in. A guest who creates an account
-    keeps their work: pass guest_id and that guest account becomes this one."""
+    keeps their work: pass guest_id and that guest account becomes this one. A new account starts blank: no
+    company and none of the demo company's suppliers, POs or invoices, until it sets up its own in Settings."""
     now = _now().isoformat()
     with shared.connect() as c:
         if guest_id:
@@ -47,8 +48,10 @@ def password_account(auth_user_id: str, email: str, guest_id: str | None = None)
                                  (auth_user_id, email, email, now, guest_id)).fetchone()
             if upgraded:
                 return upgraded
-        return c.execute(f"INSERT INTO accounts (kind, auth_user_id, email, display_name, created_at, last_seen_at) "
-                         f"VALUES ('password', ?, ?, ?, ?, ?) ON CONFLICT (auth_user_id) DO UPDATE SET "
+        # uses_own_data hides the demo rows from the start; signing in again changes nothing but last_seen_at
+        return c.execute(f"INSERT INTO accounts (kind, auth_user_id, email, display_name, created_at, last_seen_at, "
+                         f"company_name, company_gstin, company_state, uses_own_data) "
+                         f"VALUES ('password', ?, ?, ?, ?, ?, '', '', '', TRUE) ON CONFLICT (auth_user_id) DO UPDATE SET "
                          f"last_seen_at = excluded.last_seen_at RETURNING {ACCOUNT_COLUMNS}",
                          (auth_user_id, email, email, now, now)).fetchone()
 
