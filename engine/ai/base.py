@@ -4,6 +4,9 @@ A provider only has to implement ask(): send one request to its API and return t
 token usage. BaseReader.read() does the rest the same way for every provider: choose what to send, parse
 and validate the reply, ask once for a correction if it is invalid, and give up with AIReadError if the
 correction is invalid too. The engine then falls back to the rules reader; a run never crashes.
+
+The same loop (ask_json) serves the smaller AI helpers in assist.py, which send text only and their own
+JSON schema.
 """
 from __future__ import annotations
 
@@ -13,7 +16,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from .schema import InvoiceFields, build_prompt
+from .schema import InvoiceFields, build_prompt, invoice_json_schema
 
 REPAIR_NOTE = "Your output failed validation: {error}. Return corrected JSON only."
 
@@ -77,11 +80,18 @@ class AIReadResult:
 
 @dataclass
 class AIRequest:
-    """What one model is sent for one invoice."""
+    """What one model is sent for one invoice (or, for the AI helpers, one short text task)."""
     prompt: str
     input_mode: str
     pdf_bytes: bytes | None = None
     images: list[bytes] = field(default_factory=list)   # PNG pages
+    schema: dict | None = None                           # the reply's JSON schema; None means the invoice schema
+    schema_name: str = "invoice_fields"
+
+
+def reply_schema(request: AIRequest) -> dict:
+    """The JSON schema the reply must match: the request's own, or the invoice schema."""
+    return request.schema or invoice_json_schema()
 
 
 class AIReader(Protocol):
@@ -101,16 +111,21 @@ def choose_input_mode(spec: ModelSpec, has_text: bool) -> str:
     raise AIReadError(f"{spec.label} reads text only and this scan has no text (no OCR available)")
 
 
-def parse_fields(reply: str | dict) -> InvoiceFields:
-    """A reply (JSON text, possibly inside a ``` fence, or an already-parsed dict) -> validated fields.
-    Raises ValueError (json and pydantic errors both are) when it isn't a valid invoice record."""
+def load_json_object(reply: str | dict) -> dict:
+    """A reply (JSON text, possibly inside a ``` fence, or an already-parsed dict) -> one dict.
+    Raises ValueError (json errors are ValueErrors) when it isn't one JSON object."""
     if isinstance(reply, str):
         text = reply.strip()
         fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
         reply = json.loads(fenced.group(1) if fenced else text)
     if not isinstance(reply, dict):
         raise ValueError("expected one JSON object")
-    return InvoiceFields.model_validate(reply)
+    return reply
+
+
+def parse_fields(reply: str | dict) -> InvoiceFields:
+    """A reply -> validated invoice fields. Raises ValueError (pydantic errors are) when it isn't a valid record."""
+    return InvoiceFields.model_validate(load_json_object(reply))
 
 
 def _short(error: Exception) -> str:
@@ -127,22 +142,28 @@ class BaseReader:
         """Send the request; on a repair round, also the previous reply and the repair note."""
         raise NotImplementedError
 
+    def ask_json(self, request: AIRequest, parse) -> tuple:
+        """Ask and parse the reply with parse(reply), which raises ValueError when the reply is invalid. An
+        invalid reply gets one correction request; AIReadError if the correction is invalid too.
+        Returns (parsed reply, usage of all requests)."""
+        reply, usage = self.ask(request)
+        try:
+            return parse(reply), usage
+        except ValueError as first_error:
+            note = REPAIR_NOTE.format(error=_short(first_error))
+            second_reply, second_usage = self.ask(request, repair=(reply, note))
+            usage = usage + second_usage
+            try:
+                return parse(second_reply), usage
+            except ValueError as e:
+                raise AIReadError(f"output failed validation twice ({_short(e)})") from e
+
     def read(self, pdf_bytes: bytes, page_images: list[bytes], text: str) -> AIReadResult:
         mode = choose_input_mode(self.spec, bool(text.strip()))
         request = AIRequest(prompt=build_prompt("" if mode == "pdf" else text), input_mode=mode,
                             pdf_bytes=pdf_bytes if mode == "pdf" else None,
                             images=page_images if mode == "images" else [])
         started = time.perf_counter()
-        reply, usage = self.ask(request)
-        try:
-            fields = parse_fields(reply)
-        except ValueError as first_error:
-            note = REPAIR_NOTE.format(error=_short(first_error))
-            second_reply, second_usage = self.ask(request, repair=(reply, note))
-            usage = usage + second_usage
-            try:
-                fields = parse_fields(second_reply)
-            except ValueError as e:
-                raise AIReadError(f"output failed validation twice ({_short(e)})") from e
+        fields, usage = self.ask_json(request, parse_fields)
         return AIReadResult(fields=fields, usage=usage, latency_ms=int((time.perf_counter() - started) * 1000),
                             model_id=self.spec.id, input_mode=mode)

@@ -20,12 +20,12 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M4 | Per-visitor workspaces | done (each visitor's runs in `data/workspaces/<id>.db`, id in `?ws=`) |
 | M5 | Work queue | done (03 then 04, approve partial: PO-2026-0150 shows ₹0 remaining) |
 | M6 | Accuracy tab + CLI | done (rules reader: 10/13, 0 false approvals, 92% fields) |
-| M6b | AI email drafts + AI PO suggestions | not started |
+| M6b | AI email drafts + AI PO suggestions | done (fact check, rules-checked suggestions, Accept suggestion) |
 | M7 | GitHub, Actions, Streamlit Cloud | not started |
 | M8 | Polish + README | not started |
 
 ## Next
-- M6b: AI-drafted vendor emails (fact-checked) and AI-suggested POs for a person to accept.
+- M7: GitHub Actions test workflow, then Streamlit Community Cloud deploy steps for the owner.
 
 ## Notes
 - Sample 12 (phone photo) gave HOLD with Tesseract 5.4: OCR read the GSTIN's "06" as "OB". GSTIN repair now
@@ -59,6 +59,11 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
   9/9 core and 0 false approvals, set its `passed_eval` date in `config/models.toml` so visitors see it.
 - On this laptop (Tesseract 5.4) a perfect AI reader scores 12/13: OCR misreads sample 12's number and total,
   the cross-check sees a disagreement and sends it to REVIEW (safe). Other OCR builds may give 13/13.
+
+- AI helpers: `engine/ai/assist.py`. They use the reader chosen in the picker; with None there is no AI
+  anywhere (template email only, no suggestion). A PO is suggested only when the missing PO is the one
+  thing stopping an invoice, and Accept suggestion re-runs the PO and amount checks before approving.
+  Helper calls count against the daily AI limit. The Accuracy tab scores them as extra checks.
 
 ## Open questions for the owner
 - Which AI keys will be available (Anthropic at minimum)?

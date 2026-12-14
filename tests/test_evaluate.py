@@ -1,4 +1,6 @@
 """The accuracy evaluation: 13 labelled samples, scored per decision and per field, per reader."""
+import json
+
 import pytest
 
 from engine import evaluate, shared
@@ -99,6 +101,37 @@ def test_rate_limits_wait_and_retry_instead_of_falling_back(fake_model, monkeypa
     assert waits == [evaluate.RATE_LIMIT_WAITS[0]]
     assert ev["summary"]["ai_fallbacks"] == 0
     assert_perfect_reader_score(ev)
+
+
+def helper_answers(request):
+    """The fake model's answers to the AI helpers: a PO suggestion, or an email with no figures in it."""
+    if request.schema_name == "po_suggestion":
+        return json.dumps({"po_number": "PO-2026-0178", "reason": "Same glass-partition work; amount equals the balance."})
+    return json.dumps({"subject": "About your invoice", "body": "Hello, please send a corrected invoice. Thanks"})
+
+
+def test_ai_helpers_are_scored_as_extra_checks(fake_model):
+    fake_model["assist"] = helper_answers
+    ev = evaluate.evaluate("fake", assist=True)
+    s = ev["summary"]
+    assert (s["drafts_passed"], s["drafts_made"]) == (4, 4)          # 04 over PO, 05 duplicate, 08 tax, 13 no number
+    assert (s["suggestions_correct"], s["suggestions_made"]) == (1, 1)  # sample 11 as the rules reader reads it
+    row = evaluate.table_rows([ev])[0]
+    assert (row["Email drafts"], row["PO suggestions"]) == ("4/4 passed", "1/1 correct")
+
+
+def test_a_draft_that_invents_an_amount_counts_as_made_but_not_passed(fake_model):
+    fake_model["assist"] = lambda request: (json.dumps({"subject": "Invoice", "body": "We will pay Rs 9,99,999."})
+                                            if request.schema_name == "vendor_email" else helper_answers(request))
+    s = evaluate.evaluate("fake", assist=True)["summary"]
+    assert (s["drafts_passed"], s["drafts_made"]) == (0, 4)
+
+
+def test_ai_helpers_are_not_run_unless_asked_or_without_ai(fake_model):
+    ev = evaluate.evaluate("fake")
+    assert ev["summary"]["drafts_made"] is None and evaluate.table_rows([ev])[0]["Email drafts"] == "Not run"
+    rules = evaluate.evaluate(None, inject_golden=True, assist=True)
+    assert evaluate.table_rows([rules])[0]["PO suggestions"] == "No AI"
 
 
 def test_progress_is_reported_per_invoice():

@@ -199,6 +199,19 @@ def check_duplicates(f: dict, v: dict | None, ledger: list[dict], prior_runs: li
 
 
 # ---------------- Stage 6: purchase order ----------------
+def over_billing(result: dict) -> dict | None:
+    """The failed 'Amount vs PO' check of a processed invoice, when it goes past what is left on its PO."""
+    return next((c for c in result.get("checks", [])
+                 if c["id"] == "amount" and c["outcome"] == "fail" and "over_by" in (c.get("data") or {})), None)
+
+
+def check_chosen_po(f: dict, v: dict, pos: list[dict], po_number: str, policy: Policy) -> list[dict]:
+    """The PO and amount checks re-run as if po_number were printed on the invoice. Catches a PO picked by a
+    person or suggested by the AI that belongs to another vendor, is closed, or has too little left on it."""
+    _, checks, _ = match_po({**f, "po_number": po_number}, v, pos, policy)
+    return checks
+
+
 def _tokens(s: str) -> set[str]:
     toks = set()
     for t in re.findall(r"[a-z]+", (s or "").lower()):

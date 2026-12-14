@@ -14,8 +14,7 @@ import json
 import openai
 
 from ...settings import get_setting
-from ..base import AIQuotaError, AIReadError, AIRequest, BaseReader, ModelSpec, Usage
-from ..schema import invoice_json_schema
+from ..base import AIQuotaError, AIReadError, AIRequest, BaseReader, ModelSpec, Usage, reply_schema
 
 TIMEOUT_S = 45.0
 MAX_RETRIES = 1                  # one retry on 429 / 5xx; the SDK backs off between attempts
@@ -27,9 +26,9 @@ def _data_url(png: bytes) -> str:
     return "data:image/png;base64," + base64.b64encode(png).decode()
 
 
-def _with_schema(prompt: str) -> str:
+def _with_schema(prompt: str, schema: dict) -> str:
     """json_object mode can't carry a schema, so the prompt spells it out (it also names JSON, as DeepSeek needs)."""
-    return f"{prompt}\n\nReturn one JSON object that matches this JSON schema:\n{json.dumps(invoice_json_schema())}"
+    return f"{prompt}\n\nReturn one JSON object that matches this JSON schema:\n{json.dumps(schema)}"
 
 
 class OpenAICompatibleReader(BaseReader):
@@ -43,7 +42,7 @@ class OpenAICompatibleReader(BaseReader):
 
     def _messages(self, request: AIRequest, repair: tuple[str, str] | None) -> list[dict]:
         """Page images first, then the instructions; on a repair round, the bad reply and the note."""
-        prompt = request.prompt if self.use_json_schema else _with_schema(request.prompt)
+        prompt = request.prompt if self.use_json_schema else _with_schema(request.prompt, reply_schema(request))
         content = [{"type": "image_url", "image_url": {"url": _data_url(png)}} for png in request.images]
         content.append({"type": "text", "text": prompt})
         messages = [{"role": "user", "content": content}]
@@ -53,15 +52,15 @@ class OpenAICompatibleReader(BaseReader):
                          {"role": "user", "content": note}]
         return messages
 
-    def _response_format(self) -> dict:
+    def _response_format(self, request: AIRequest) -> dict:
         if self.use_json_schema:
             return {"type": "json_schema",
-                    "json_schema": {"name": "invoice_fields", "schema": invoice_json_schema(), "strict": True}}
+                    "json_schema": {"name": request.schema_name, "schema": reply_schema(request), "strict": True}}
         return {"type": "json_object"}
 
     def _create(self, request: AIRequest, repair: tuple[str, str] | None):
         return self.client.chat.completions.create(model=self.spec.model, messages=self._messages(request, repair),
-                                                   response_format=self._response_format(),
+                                                   response_format=self._response_format(request),
                                                    **self.spec.request_params)
 
     def ask(self, request: AIRequest, repair: tuple[str, str] | None = None) -> tuple[str, Usage]:

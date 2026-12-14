@@ -11,8 +11,7 @@ from google import genai
 from google.genai import errors, types
 
 from ...settings import get_setting
-from ..base import AIQuotaError, AIReadError, AIRequest, BaseReader, ModelSpec, Usage
-from ..schema import invoice_json_schema
+from ..base import AIQuotaError, AIReadError, AIRequest, BaseReader, ModelSpec, Usage, reply_schema
 
 TIMEOUT_MS = 45_000      # the SDK takes milliseconds
 ATTEMPTS = 2             # the first try plus one retry on 429 / 5xx; the SDK backs off between them
@@ -43,7 +42,7 @@ class GeminiReader(BaseReader):
             contents += [types.Content(role="model", parts=[types.Part.from_text(text=bad_reply or "(empty reply)")]),
                          types.Content(role="user", parts=[types.Part.from_text(text=note)])]
         config = types.GenerateContentConfig(response_mime_type="application/json",
-                                             response_json_schema=invoice_json_schema(),
+                                             response_json_schema=reply_schema(request),
                                              **self.spec.request_params)
         try:
             response = self.client.models.generate_content(model=self.spec.model, contents=contents, config=config)

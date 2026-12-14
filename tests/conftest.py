@@ -73,17 +73,18 @@ def fake_spec(**overrides):
 @pytest.fixture
 def fake_model(monkeypatch):
     """Register the fake reader as the only model. Returns a dict to configure it: set 'fields_by_file',
-    'replies' or 'error' before running. 'readers' collects every FakeProvider created (to count calls)."""
+    'replies', 'error' or 'assist' (answers the AI helpers' requests) before running. 'readers' collects every FakeProvider created (to count calls)."""
     from engine.ai import catalogue, providers
     from engine.ai.providers.fake import FakeProvider
     from engine.reader import file_sha256
 
     setup = {"spec": fake_spec(), "fields_by_file": {f: golden(f) for f in SAMPLES}, "replies": None,
-             "error": None, "readers": []}
+             "error": None, "assist": None, "readers": []}
 
     def make(spec):
         by_hash = {file_sha256(pdf(f)): fields for f, fields in setup["fields_by_file"].items()}
-        reader = FakeProvider(spec, by_hash=by_hash, replies=setup["replies"], error=setup["error"])
+        reader = FakeProvider(spec, by_hash=by_hash, replies=setup["replies"], error=setup["error"],
+                              assist=setup["assist"])
         setup["readers"].append(reader)
         return reader
 

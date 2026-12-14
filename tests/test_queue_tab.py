@@ -1,8 +1,11 @@
 """The Work queue tab, driven like a person would: pick an action, give a reason, submit."""
+import json
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from engine import queue, store, workspace
+from engine.ai import assist
 from engine.pipeline import run
 
 from conftest import ROOT, TODAY, golden, pdf
@@ -21,11 +24,37 @@ def held_run(tmp_path, monkeypatch):
     return db, r["run_id"]
 
 
-def open_app():
+@pytest.fixture
+def po_review(tmp_path, monkeypatch, fake_model):
+    """Sample 11 read by the rules reader (REVIEW: no PO matched) in workspace WS, with the fake AI model
+    answering the helpers: it suggests PO-2026-0178 and drafts an email from the facts."""
+    monkeypatch.setattr(workspace, "WORKSPACES", tmp_path)
+    db = workspace.open_workspace(WS)
+    file = "11_sunrise_bundled_implied_po.pdf"
+    r = run(pdf(file), file, db=db, today=TODAY)
+    assert r["decision"] == "REVIEW"
+
+    def answer(request):
+        if request.schema_name == "po_suggestion":
+            return json.dumps({"po_number": "PO-2026-0178", "reason": "Same glass-partition work; amount equals "
+                                                                      "the PO balance."})
+        return json.dumps({"subject": "Which PO is SI-2026-0412 for?",
+                           "body": fake_model.get("draft_body", "Please tell us the PO for SI-2026-0412.")})
+    fake_model["assist"] = answer
+    return db, r["run_id"], fake_model
+
+
+def open_app(model_id=None):
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
     app.query_params["ws"] = WS
+    if model_id:
+        app.session_state["model_id"] = model_id
     app.run()
     return app
+
+
+def click(app, key):
+    next(b for b in app.button if b.key == key).click().run()
 
 
 def submit(app, run_id):
@@ -66,3 +95,42 @@ def test_short_reason_is_explained_and_nothing_changes(held_run):
     submit(app, run_id)
     assert any("5 characters" in e.value for e in app.error)
     assert len(queue.open_items(db)) == 1
+
+
+def test_accepting_a_suggested_po_from_the_queue(po_review):
+    db, run_id, _ = po_review
+    app = open_app("fake")
+    assert app.radio(key=f"action-{run_id}").options == ["Approve", "Reject"]   # nothing to accept yet
+    click(app, f"suggest-{run_id}")
+    assert any("Suggested: PO-2026-0178. Reason: Same glass-partition work" in i.value for i in app.info)
+    app.radio(key=f"action-{run_id}").set_value("accept_suggestion")
+    app.text_area(key=f"reason-{run_id}").input("Same work as the glass partition PO")
+    submit(app, run_id)
+    assert not app.exception
+    assert queue.open_items(db) == []
+    assert store.ledger(db)[-1]["po_number"] == "PO-2026-0178"
+    assert any("suggested PO" in s.value for s in app.success)
+
+
+def test_a_checked_ai_draft_is_labelled_and_a_bad_one_is_discarded(po_review):
+    _, run_id, fake = po_review
+    app = open_app("fake")
+    click(app, f"qdraft-{run_id}")
+    assert any(assist.AI_DRAFT_LABEL in m.value for m in app.markdown)
+    assert any("Please tell us the PO for SI-2026-0412." in c.value for c in app.code)
+    fake["draft_body"] = "We have approved Rs 5,00,000."
+    click(app, f"qdraft-{run_id}")
+    assert any(assist.DISCARDED_NOTE in i.value for i in app.info)
+    assert any("Which purchase order does SI-2026-0412" in c.value for c in app.code)   # the template stays
+
+
+def test_without_an_ai_reader_only_the_template_is_offered(po_review):
+    db, run_id, _ = po_review
+    app = open_app("none")
+    keys = {b.key for b in app.button}
+    assert f"suggest-{run_id}" not in keys and f"qdraft-{run_id}" not in keys
+    app.radio(key=f"action-{run_id}").set_value("reject")
+    app.text_area(key=f"reason-{run_id}").input("Vendor must confirm the PO")
+    submit(app, run_id)
+    assert queue.open_items(db) == []
+    assert any("Which purchase order does SI-2026-0412" in c.value for c in app.code)   # the email to send

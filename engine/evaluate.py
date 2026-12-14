@@ -5,8 +5,12 @@ temporary workspace with today pinned to the fixtures' scenario date, then compa
 fixtures/expected_results.json and each field with fixtures/golden_fields.json. The costly error is a
 false approval (the right answer was not APPROVE, the reader's run approved it); it should be 0.
 
+With assist=True an AI model is also scored on the two AI helpers (engine/ai/assist.py): email drafts for the
+invoices that need the vendor must pass the fact check, and the PO it suggests for the invoices the rules
+reader can't match to a PO (sample 11) must be the right one.
+
     python -m engine.evaluate --reader none
-    python -m engine.evaluate --reader claude-haiku [--fresh]
+    python -m engine.evaluate --reader claude-haiku [--fresh] [--assist]
 """
 from __future__ import annotations
 
@@ -20,7 +24,8 @@ import time
 from datetime import date
 from functools import lru_cache
 
-from . import shared, workspace
+from . import shared, store, workspace
+from .ai import assist as ai_assist
 from .ai import catalogue
 from .ai.base import AIQuotaError
 from .ai.reader import read_with_ai
@@ -123,12 +128,13 @@ def _label(reader_id: str | None) -> str:
 
 
 def evaluate(reader_id: str | None, allow_cache: bool = True, on_progress=None, *,
-             inject_golden: bool = False) -> dict:
+             inject_golden: bool = False, assist: bool = False) -> dict:
     """Score one reader on all 13 samples. Returns {reader, label, summary, results} and saves it to the
-    history (except with inject_golden, a test hook that feeds the golden fields straight to the rules)."""
+    history (except with inject_golden, a test hook that feeds the golden fields straight to the rules).
+    assist: also score an AI reader's email drafts and PO suggestions (a few extra AI calls)."""
     spec = catalogue.get_spec(reader_id) if reader_id else None
     expected = expected_results()
-    results = []
+    results, runs = [], []
     with workspace.temp_workspace() as db:
         for n, exp in enumerate(expected):
             file = exp["file"]
@@ -139,13 +145,52 @@ def evaluate(reader_id: str | None, allow_cache: bool = True, on_progress=None, 
             r = run(pdf_bytes, file, db=db, model_id=reader_id, fresh=False, today=scenario_today(),
                     fields_override=golden_fields(file) if inject_golden else None)
             results.append(_invoice_result(exp, r, ai_read, spec))
+            runs.append(r)
     summary = summarize(results)
+    summary.update(_helper_checks(reader_id, runs) if assist and reader_id else HELPERS_NOT_RUN)
     summary["label"] = _label(reader_id)
     summary["cached_reads_allowed"] = allow_cache
     reader_key = reader_id or "none"
     if not inject_golden:
         shared.save_eval(reader_key, summary, results)
     return {"reader": reader_key, "label": summary["label"], "summary": summary, "results": results}
+
+
+# ---------------- the AI helpers as extra checks ----------------
+HELPERS_NOT_RUN = {"drafts_made": None, "drafts_passed": None, "suggestions_made": None, "suggestions_correct": None}
+
+
+def _helper_checks(model_id: str, runs: list[dict]) -> dict:
+    """(A) An email draft for each invoice that needs the vendor: made, and passed the fact check.
+    (B) A PO suggestion for each invoice the rules reader can't match to a PO: asked for, and right."""
+    drafts = [ai_assist.draft_vendor_email(model_id, ai_assist.email_facts(r)) for r in runs if ai_assist.vendor_reason(r)]
+    made, correct = _suggestion_checks(model_id)
+    return {"drafts_made": sum(d["ok"] or d["discarded"] for d in drafts), "drafts_passed": sum(d["ok"] for d in drafts),
+            "suggestions_made": made, "suggestions_correct": correct}
+
+
+def _suggestion_checks(model_id: str) -> tuple[int, int]:
+    """Process the samples with the rules reader; where it can't match a PO, ask the model for one and compare
+    the suggestion (after the rules check it) with the expected PO."""
+    made = correct = 0
+    with workspace.temp_workspace() as db:
+        for exp in expected_results():
+            r = run((INVOICES / exp["file"]).read_bytes(), exp["file"], db=db, today=scenario_today())
+            if not ai_assist.needs_po(r):
+                continue
+            vendor = {"vendor_id": r["vendor_id"], "vendor_name": r["vendor_name"]}
+            suggestion = ai_assist.suggest_po(model_id, r["fields"], vendor, store.purchase_orders(db))
+            made += 1
+            correct += bool(suggestion) and suggestion["po_number"] == exp["po_matched"]
+    return made, correct
+
+
+def _helper_cell(s: dict, done_key: str, made_key: str, word: str, rules: bool) -> str:
+    if rules:
+        return "No AI"
+    if s.get(made_key) is None:
+        return "Not run"
+    return f"{s[done_key]}/{s[made_key]} {word}"
 
 
 def _invoice_result(exp: dict, r: dict, ai_read, spec) -> dict:
@@ -231,6 +276,8 @@ def table_rows(evals: list[dict]) -> list[dict]:
             "Median s": round(s["median_seconds"], 2), "Max s": round(s["max_seconds"], 2),
             "Cost / invoice": catalogue.format_usd(s["cost_per_invoice"]) if s["cost_per_invoice"] else "Free",
             "Cost / 1,000": catalogue.format_usd(s["cost_per_1000"]) if s["cost_per_1000"] else "Free",
+            "Email drafts": _helper_cell(s, "drafts_passed", "drafts_made", "passed", ev["reader"] == "none"),
+            "PO suggestions": _helper_cell(s, "suggestions_correct", "suggestions_made", "correct", ev["reader"] == "none"),
         })
     return rows
 
@@ -251,12 +298,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Score a reader on the 13 labelled sample invoices.")
     parser.add_argument("--reader", default="none", help="'none' for rules + OCR, or a model id from config/models.toml")
     parser.add_argument("--fresh", action="store_true", help="skip cached AI reads (costs fresh AI calls)")
+    parser.add_argument("--assist", action="store_true",
+                        help="also score the AI email drafts and PO suggestions (a few extra AI calls)")
     args = parser.parse_args(argv)
     reader_id = None if args.reader == "none" else args.reader
     if reader_id and not (catalogue.get_spec(reader_id) and catalogue.is_available(catalogue.get_spec(reader_id))):
         print(f"Model '{reader_id}' is not available: check its id in config/models.toml and that its key is set.")
         return 2
-    ev = evaluate(reader_id, allow_cache=not args.fresh,
+    ev = evaluate(reader_id, allow_cache=not args.fresh, assist=args.assist,
                   on_progress=lambda n, total, file: print(f"  {n + 1:>2}/{total} {file}", file=sys.stderr))
     print()
     _print_table(table_rows([ev]))

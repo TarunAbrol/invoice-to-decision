@@ -11,8 +11,7 @@ import base64
 import anthropic
 
 from ...settings import get_setting
-from ..base import AIQuotaError, AIReadError, AIRequest, BaseReader, ModelSpec, Usage
-from ..schema import invoice_json_schema
+from ..base import AIQuotaError, AIReadError, AIRequest, BaseReader, ModelSpec, Usage, reply_schema
 
 TIMEOUT_S = 45.0
 MAX_RETRIES = 1          # one retry on 429 / 5xx; the SDK backs off between attempts
@@ -49,7 +48,7 @@ class AnthropicReader(BaseReader):
         try:
             message = self.client.messages.create(
                 model=self.spec.model, max_tokens=MAX_TOKENS, messages=messages,
-                output_config={"format": {"type": "json_schema", "schema": invoice_json_schema()}},
+                output_config={"format": {"type": "json_schema", "schema": reply_schema(request)}},
                 **self.spec.request_params)
         except anthropic.RateLimitError as e:
             raise AIQuotaError(f"rate limited ({e.status_code})") from e

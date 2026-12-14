@@ -56,7 +56,7 @@ tab_process, tab_queue, tab_dashboard, tab_accuracy, tab_master = st.tabs(
 with tab_process:
     process.render(db, policy, pace)
 with tab_queue:
-    queue_tab.render(db)
+    queue_tab.render(db, policy)
 with tab_dashboard:
     dashboard.render(db)
 with tab_accuracy:

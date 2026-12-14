@@ -11,6 +11,7 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 
+from engine.ai.assist import template_email, vendor_reason
 from engine.ai.catalogue import format_usd
 from engine.reader import render_pages
 from engine.rules import rs
@@ -155,7 +156,7 @@ def _bullets(items: list[str]) -> str:
 
 
 def decision_card(r: dict) -> None:
-    """Banner, reasons, next action and the vendor email draft."""
+    """Banner, reasons, next action and, when the vendor is needed, the template email to send."""
     st.markdown(decision_banner(r), unsafe_allow_html=True)
     s = DECISION_STYLE[r["decision"]]
     parts = []
@@ -166,9 +167,10 @@ def decision_card(r: dict) -> None:
     parts.append(f'<div class="itd-section">Next action</div>'
                  f'<div class="itd-callout" style="border-color:{s["fg"]}">{esc(r["next_action"])}</div>')
     st.markdown("".join(parts), unsafe_allow_html=True)
-    if r.get("message"):
-        st.markdown('<div class="itd-section">Draft message to vendor</div>', unsafe_allow_html=True)
-        st.code(r["message"], language=None, wrap_lines=True)
+    if vendor_reason(r):
+        title = "Draft message to vendor" if r["decision"] == "REJECT" else "If you write to the vendor"
+        st.markdown(f'<div class="itd-section">{title}</div>', unsafe_allow_html=True)
+        st.code(template_email(r), language=None, wrap_lines=True)
 
 
 def ai_read_panel(r: dict) -> None:

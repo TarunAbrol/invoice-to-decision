@@ -43,7 +43,7 @@ def test_accuracy_tab_shows_saved_results_and_runs_new_ones(tmp_path, monkeypatc
     calls = []
 
     def quick_evaluate(reader_id, allow_cache=True, on_progress=None, **kw):
-        calls.append((reader_id, allow_cache))
+        calls.append((reader_id, allow_cache, kw.get("assist")))
         for n in range(13):
             on_progress(n, 13, f"{n + 1:02d}.pdf")
         shared.save_eval("none", saved["summary"], saved["results"])
@@ -58,5 +58,7 @@ def test_accuracy_tab_shows_saved_results_and_runs_new_ones(tmp_path, monkeypatc
     app.multiselect(key="eval_readers").set_value(["none"]).run()
     next(b for b in app.button if b.key == "eval_run").click().run()
     assert not app.exception
-    assert calls == [(None, True)]
+    assert calls == [(None, True, True)]                             # cached reads, helper checks on
     assert len(shared.eval_runs()) == 2
+    tables = [d.value for d in app.dataframe if "False approvals" in d.value.columns and "Core" in d.value.columns]
+    assert {"Email drafts", "PO suggestions"} <= set(tables[0].columns)

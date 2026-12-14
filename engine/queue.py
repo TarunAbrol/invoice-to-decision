@@ -3,6 +3,9 @@
 REVIEW and HOLD runs wait here, and so do REJECTs until someone marks the vendor email as sent. A person
 resolves each item with a reason (at least 5 characters). Every action is stored in `resolutions`; nothing
 is deleted. Approvals made here add a ledger row, so duplicate checks and PO balances see them.
+
+Accepting a suggested PO (assist.py) re-runs the PO and amount checks with that PO and approves only if
+they all pass; the suggestion itself never decides anything.
 """
 from __future__ import annotations
 
@@ -10,35 +13,34 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from . import store
-from .rules import rs
+from . import rules, store
+from .ai.assist import needs_po
+from .config import Policy
+from .parse import norm_po
+from .rules import over_billing, rs
 
 MIN_REASON = 5
 
 # What a person may do with each kind of decision, in the order the buttons appear.
 ACTIONS = {
-    "REVIEW": ["approve", "reject", "approve_partial"],
+    "REVIEW": ["approve", "reject", "approve_partial", "accept_suggestion"],
     "HOLD": ["keep_hold", "release", "reject_fraud"],
     "REJECT": ["mark_email_sent"],
 }
 ACTION_LABELS = {
     "approve": "Approve", "reject": "Reject", "approve_partial": "Approve partial",
     "keep_hold": "Keep on hold", "release": "Release", "reject_fraud": "Reject as fraud",
-    "mark_email_sent": "Mark email sent",
+    "mark_email_sent": "Mark email sent", "accept_suggestion": "Accept suggestion",
 }
 RELEASE_CONFIRMATION = ("I called the vendor on the number in the vendor master and confirmed the change")
 
 
-def over_billing(result: dict) -> dict | None:
-    """The failed 'Amount vs PO' check, when the invoice goes past what is left on its PO."""
-    return next((c for c in result.get("checks", [])
-                 if c["id"] == "amount" and c["outcome"] == "fail" and "over_by" in (c.get("data") or {})), None)
-
-
 def allowed_actions(result: dict) -> list[str]:
-    """Approve partial only makes sense when the invoice over-bills its PO."""
+    """Approve partial only makes sense when the invoice over-bills its PO; accepting a suggested PO only when
+    the missing PO is the one thing stopping the invoice."""
     actions = ACTIONS.get(result.get("decision"), [])
-    return [a for a in actions if a != "approve_partial" or over_billing(result)]
+    actions = [a for a in actions if a != "approve_partial" or over_billing(result)]
+    return [a for a in actions if a != "accept_suggestion" or needs_po(result)]
 
 
 def _run(db: Path, run_id: int) -> dict | None:
@@ -65,7 +67,20 @@ def counts(items: list[dict]) -> dict[str, int]:
     return out
 
 
-def _ledger_row(db: Path, run_id: int, result: dict, action: str, reason: str) -> tuple[dict | None, str]:
+def _chosen_po(db: Path, result: dict, po_number: str | None, policy: Policy) -> str:
+    """The PO to approve against, after the PO and amount checks pass with it. Raises ValueError otherwise."""
+    if not po_number:
+        raise ValueError("Choose a PO to accept.")
+    checks = rules.check_chosen_po(result.get("fields") or {}, {"vendor_id": result.get("vendor_id")},
+                                   store.purchase_orders(db), po_number, policy)
+    failed = [c["message"] for c in checks if c["action"]]
+    if failed:
+        raise ValueError("This PO doesn't pass the checks: " + " ".join(failed))
+    return norm_po(po_number)
+
+
+def _ledger_row(db: Path, run_id: int, result: dict, action: str, reason: str,
+                po_number: str | None = None) -> tuple[dict | None, str]:
     """The ledger row an action adds (None if it adds none), and its status."""
     f = result.get("fields") or {}
     row = {"vendor_id": result.get("vendor_id"), "invoice_number": f.get("invoice_number"),
@@ -75,6 +90,8 @@ def _ledger_row(db: Path, run_id: int, result: dict, action: str, reason: str) -
         return {**row, "note": f"Approved by reviewer: {reason}"}, "Approved"
     if action == "release":
         return {**row, "note": f"Released on hold: {RELEASE_CONFIRMATION}. {reason}"}, "Approved"
+    if action == "accept_suggestion":
+        return {**row, "po_number": po_number, "note": f"Approved against suggested {po_number}: {reason}"}, "Approved"
     if action == "approve_partial":
         # Approve only what is left on the PO now; the excess stays unpaid until the vendor sorts it out.
         po = next((p for p in store.purchase_orders(db) if p["po_number"] == result.get("po_matched")), None)
@@ -90,8 +107,10 @@ def _ledger_row(db: Path, run_id: int, result: dict, action: str, reason: str) -
     return None, ""
 
 
-def resolve(db: Path, run_id: int, action: str, reason: str | None, *, confirmed_call: bool = False) -> dict:
-    """Record a person's decision on a queued run. Raises ValueError (and changes nothing) if it isn't allowed."""
+def resolve(db: Path, run_id: int, action: str, reason: str | None, *, confirmed_call: bool = False,
+            po_number: str | None = None, policy: Policy | None = None) -> dict:
+    """Record a person's decision on a queued run. Raises ValueError (and changes nothing) if it isn't allowed.
+    po_number is the suggested PO for accept_suggestion; policy gives the tolerance its amount check uses."""
     reason = (reason or "").strip()
     if len(reason) < MIN_REASON:
         raise ValueError(f"Give a reason of at least {MIN_REASON} characters.")
@@ -106,8 +125,11 @@ def resolve(db: Path, run_id: int, action: str, reason: str | None, *, confirmed
     if action == "release" and not confirmed_call:
         # A changed bank account is the classic invoice fraud: only a call to the known number clears it.
         raise ValueError("Before releasing, confirm you called the vendor on the number in the vendor master.")
+    if action == "accept_suggestion":
+        po_number = _chosen_po(db, result, po_number, policy or Policy())
+        reason = f"{po_number}: {reason}"   # the audit trail shows which PO was accepted
 
-    ledger_row, status = _ledger_row(db, run_id, result, action, reason)
+    ledger_row, status = _ledger_row(db, run_id, result, action, reason, po_number)
     resolution = {"run_id": run_id, "action": action, "reason": reason,
                   "amount": ledger_row["total"] if ledger_row else None,
                   "created_at": datetime.now().isoformat(timespec="seconds")}

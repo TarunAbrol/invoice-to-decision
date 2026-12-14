@@ -2,7 +2,8 @@
 
 Each item shows the decision, why, the next action and the invoice, with a form to resolve it. Every
 action needs a reason; releasing a HOLD also needs the confirmation that the vendor was called on the
-number in the vendor master.
+number in the vendor master. With an AI reader chosen, an item can also get an AI-drafted vendor email and,
+when only the PO is missing, a suggested PO to accept.
 """
 from __future__ import annotations
 
@@ -11,10 +12,13 @@ from pathlib import Path
 import streamlit as st
 
 from engine import queue
-from engine.config import INVOICES
+from engine.ai.assist import template_email
+from engine.config import INVOICES, Policy
 from engine.reader import file_sha256
 
+from ..assist_panel import ai_draft, po_suggestion
 from ..components import decision_card, empty_state, esc, first_page_image, inr, nice_date
+from ..picker import selected_model_id
 from ..theme import DECISION_STYLE
 
 QUEUE_ORDER = ["HOLD", "REVIEW", "REJECT"]
@@ -24,6 +28,7 @@ DONE_TEXT = {
     "approve_partial": "Partly approved: what's left on the PO is in the ledger; the excess is held.",
     "keep_hold": "Still on hold; your note is logged.", "release": "Released and added to the ledger.",
     "reject_fraud": "Rejected as fraud.", "mark_email_sent": "Marked as sent.",
+    "accept_suggestion": "Approved against the suggested PO and added to the ledger.",
 }
 
 
@@ -68,8 +73,10 @@ def _history(item: dict) -> None:
         st.caption(f"{nice_date(r['created_at'])} · {queue.ACTION_LABELS[r['action']]}: {r['reason']}")
 
 
-def _form(db: Path, item: dict) -> None:
-    run_id, actions = item["run_id"], item["actions"]
+def _form(db: Path, item: dict, suggestion: dict | None, policy: Policy) -> None:
+    run_id = item["run_id"]
+    # Accept suggestion is offered once there is a suggested PO that passed the rules check
+    actions = [a for a in item["actions"] if a != "accept_suggestion" or suggestion]
     with st.form(key=f"form-{run_id}", border=False):
         action = st.radio("Action", actions, key=f"action-{run_id}", horizontal=True,
                           format_func=lambda a: queue.ACTION_LABELS[a])
@@ -77,6 +84,9 @@ def _form(db: Path, item: dict) -> None:
         if over:
             st.caption(f"Approve partial approves only the {inr(over['data']['remaining'])} left on the PO; "
                        f"the {inr(over['data']['over_by'])} excess stays unpaid.")
+        if suggestion:
+            st.caption(f"Accept suggestion re-runs the PO and amount checks with {suggestion['po_number']} and "
+                       "approves only if they all pass.")
         reason = st.text_area("Reason", key=f"reason-{run_id}", max_chars=500, height=80,
                               placeholder="Why? (at least 5 characters; kept in the audit trail)")
         confirmed = False
@@ -84,18 +94,20 @@ def _form(db: Path, item: dict) -> None:
             confirmed = st.checkbox(queue.RELEASE_CONFIRMATION, key=f"confirm-{run_id}")
         if not st.form_submit_button("Submit", type="primary", key=f"submit-{run_id}"):
             return
+    po_number = suggestion["po_number"] if suggestion and action == "accept_suggestion" else None
     try:
-        queue.resolve(db, run_id, action, reason, confirmed_call=confirmed)
+        queue.resolve(db, run_id, action, reason, confirmed_call=confirmed, po_number=po_number, policy=policy)
     except ValueError as e:
         st.error(str(e), icon=":material/error:")
         return
-    email = item["result"].get("message") if action in ("reject", "mark_email_sent") else None
+    email = template_email(item["result"]) if action in ("reject", "mark_email_sent") else None
     st.session_state["queue_done"] = {"run_id": run_id, "action": action, "email": email}
     st.rerun()
 
 
-def render(db: Path) -> None:
+def render(db: Path, policy: Policy) -> None:
     items = queue.open_items(db)
+    model_id = selected_model_id()
     _counts(items)
     _flash()
     if not items:
@@ -112,9 +124,11 @@ def render(db: Path) -> None:
             left, right = st.columns([0.68, 0.32], gap="medium")
             with left:
                 decision_card(item["result"])
+                ai_draft(item["result"], f"qdraft-{item['run_id']}", model_id)
+                suggestion = po_suggestion(db, item, model_id, policy)
                 _history(item)
                 st.markdown('<div class="itd-section">Resolve</div>', unsafe_allow_html=True)
-                _form(db, item)
+                _form(db, item, suggestion, policy)
             with right:
                 st.markdown(f'<div class="itd-section">{esc(item["file_name"])}</div>', unsafe_allow_html=True)
                 _preview(item["file_hash"])

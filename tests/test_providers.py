@@ -337,3 +337,29 @@ def test_openai_local_server_without_a_key_gets_a_placeholder_key(monkeypatch):
     openai_compatible.OpenAICompatibleReader(fake_spec(provider="openai_compatible", api_key_env="",
                                                        base_url="http://localhost:11434/v1"))
     assert made["api_key"] == "not-needed"                 # the SDK refuses an empty key; Ollama ignores it
+
+
+# ---------------- AI helper requests: text only, with their own reply schema ----------------
+HELPER_SCHEMA = {"type": "object", "properties": {"po_number": {"type": "string"}}, "required": ["po_number"],
+                 "additionalProperties": False}
+HELPER = AIRequest(prompt="Pick a PO.", input_mode="text", schema=HELPER_SCHEMA, schema_name="po_suggestion")
+
+
+def test_every_provider_asks_for_the_requests_own_schema():
+    anthropic, anthropic_calls = anthropic_reader()
+    anthropic.ask(HELPER)
+    assert anthropic_calls.calls[0]["output_config"]["format"]["schema"] == HELPER_SCHEMA
+    gemini, gemini_calls = gemini_reader()
+    gemini.ask(HELPER)
+    assert gemini_calls.calls[0]["config"].response_json_schema == HELPER_SCHEMA
+    openai, openai_calls = openai_reader()
+    openai.ask(HELPER)
+    assert openai_calls.calls[0]["response_format"]["json_schema"] == {
+        "name": "po_suggestion", "schema": HELPER_SCHEMA, "strict": True}
+
+
+def test_json_object_models_get_the_requests_own_schema_in_the_prompt():
+    reader, completions = openai_reader({"structured_output": "json_object"})
+    reader.ask(HELPER)
+    prompt = completions.calls[0]["messages"][0]["content"][-1]["text"]
+    assert '"po_number"' in prompt and "line_items" not in prompt

@@ -15,6 +15,7 @@ from engine.settings import get_setting
 
 from .. import compare as compare_ui
 from .. import picker
+from ..assist_panel import ai_draft
 from ..components import (ai_read_panel, card_title, chip, decision_card, fields_view, first_page_image, pending_steps,
                           stepper_html, steps_from_result)
 
@@ -138,6 +139,7 @@ def _result_cards() -> None:
     with st.container(key="card-decision"):
         card_title("Decision", step=3)
         decision_card(r)
+        ai_draft(r, f"draft-{r['run_id']}", picker.selected_model_id())
     with st.container(key="card-details"):
         card_title("How it was read")
         ai_read_panel(r)

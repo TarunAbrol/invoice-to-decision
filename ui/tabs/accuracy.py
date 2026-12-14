@@ -76,9 +76,10 @@ def _run_card() -> None:
         options = [NONE] + [m.id for m in catalogue.available_models()]
         selected = st.multiselect("Readers", options, default=[NONE], key="eval_readers", format_func=option_label)
         cached = st.checkbox("Use cached AI reads (free and instant)", value=True, key="eval_cached")
+        helpers = st.checkbox("Also test the AI email drafts and PO suggestions", value=True, key="eval_assist")
         st.caption("Processes the 13 labelled samples in order on fresh demo data, with today set to the "
                    "scenario date, and scores every decision and 15 fields. Each AI reader makes up to 13 "
-                   "calls unless its reads are cached.")
+                   "calls unless its reads are cached, plus about 5 for the email and PO checks.")
         if not st.button("Run evaluation", type="primary", key="eval_run", disabled=not selected,
                          icon=":material/play_arrow:"):
             return
@@ -89,7 +90,8 @@ def _run_card() -> None:
             def progress(n: int, count: int, file: str, i=i, label=label) -> None:
                 bar.progress((i * count + n) / (len(selected) * count), text=f"{label}: {file} ({n + 1} of {count})")
 
-            evaluate.evaluate(None if reader == NONE else reader, allow_cache=cached, on_progress=progress)
+            evaluate.evaluate(None if reader == NONE else reader, allow_cache=cached, on_progress=progress,
+                              assist=helpers)
         bar.progress(1.0, text=f"Evaluated {len(selected)} reader{'s' if len(selected) > 1 else ''}.")
         st.session_state["eval_shown"] = selected
 
@@ -160,7 +162,9 @@ def render() -> None:
         st.dataframe(pd.DataFrame(evaluate.table_rows(evals)), hide_index=True, width="stretch")
         st.caption("Core: the 9 familiar samples (01-09). Unseen: 4 layouts and situations the rules were not "
                    "written for (10-13). A false approval is an invoice approved that should not have been, "
-                   "the costly error; it should be 0.")
+                   "the costly error; it should be 0. Email drafts: AI drafts for the invoices that need the "
+                   "vendor that passed the fact check. PO suggestions: the right PO suggested where the rules "
+                   "reader can't match one (sample 11).")
         st.download_button("Download results (CSV)", results_csv(evals), file_name="accuracy_results.csv",
                            mime="text/csv", icon=":material/download:")
     _detail(evals)
