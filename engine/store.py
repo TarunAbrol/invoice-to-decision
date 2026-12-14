@@ -58,9 +58,6 @@ def conn(db):
     return database.connect(db)
 
 
-def _local_only(db, what: str) -> None:
-    if database.is_postgres(db):
-        raise TypeError(f"{what} rebuilds a local SQLite workspace, not a Supabase account")
 
 
 def _load_csv(c, table, path):
@@ -74,8 +71,14 @@ def _load_csv(c, table, path):
 
 
 def reset(db: Path):
-    """Wipe everything and reload master data + seed ledger from CSV. Use before a demo."""
-    _local_only(db, "reset")
+    """Start the workspace again. Locally: wipe everything and reload master data + seed ledger from CSV.
+    For a Supabase account: delete its runs (with their stages and resolutions) and the ledger rows its
+    approvals added; the demo company and any data the account imported stay."""
+    if database.is_postgres(db):
+        with conn(db) as c:
+            c.execute("DELETE FROM ledger WHERE tenant_id = auth.uid() AND source_run IS NOT NULL")
+            c.execute("DELETE FROM runs WHERE tenant_id = auth.uid()")
+        return
     with conn(db) as c:
         for t in ("vendors", "purchase_orders", "po_lines", "ledger", "runs", "stages", "resolutions"):
             c.execute(f"DROP TABLE IF EXISTS {t}")
@@ -95,7 +98,10 @@ def _upgrade(c) -> None:
 
 
 def ensure(db: Path):
-    _local_only(db, "ensure")
+    """Make a workspace ready to use. A Supabase account needs nothing: its tables come from the migrations and
+    the demo company is loaded when the app starts (pg_seed)."""
+    if database.is_postgres(db):
+        return
     with conn(db) as c:
         c.executescript(SCHEMA)
         _upgrade(c)
@@ -109,14 +115,20 @@ def q(db, sql, args=()):
         return c.execute(sql, args).fetchall()
 
 
+VENDOR_COLUMNS = ("vendor_id, vendor_name, gstin, city, state_code, bank_account, ifsc, approved, phone_on_file, "
+                  "payment_terms_days, category")
+LEDGER_COLUMNS = "id, vendor_id, invoice_number, invoice_date, po_number, subtotal, tax, total, status, note, source_run"
+
+
 def vendors(db: Path):
-    return q(db, "SELECT * FROM vendors")
+    return q(db, f"SELECT {VENDOR_COLUMNS} FROM vendors ORDER BY vendor_id")
 
 
 def purchase_orders(db: Path):
     billed = ",".join(f"'{s}'" for s in BILLED_STATUSES)
-    return q(db, f"""SELECT p.*, COALESCE((SELECT SUM(subtotal) FROM ledger l WHERE l.po_number = p.po_number
-                AND l.status IN ({billed})), 0) AS invoiced_to_date FROM purchase_orders p""")
+    return q(db, f"""SELECT p.po_number, p.vendor_id, p.po_date, p.description, p.amount_ex_tax, p.status,
+                COALESCE((SELECT SUM(subtotal) FROM ledger l WHERE l.po_number = p.po_number
+                AND l.status IN ({billed})), 0) AS invoiced_to_date FROM purchase_orders p ORDER BY p.po_number""")
 
 
 def po_lines(db: Path, po_number: str):
@@ -126,7 +138,7 @@ def po_lines(db: Path, po_number: str):
 
 
 def ledger(db: Path):
-    return q(db, "SELECT * FROM ledger ORDER BY id")
+    return q(db, f"SELECT {LEDGER_COLUMNS} FROM ledger ORDER BY id")
 
 
 def insert_ledger_row(c, row: dict, status: str = "Approved"):
