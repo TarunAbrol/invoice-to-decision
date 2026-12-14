@@ -47,11 +47,12 @@ AI_SETTINGS = ["ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "DEEPSEE
 
 @pytest.fixture(autouse=True)
 def hermetic(request, tmp_path, monkeypatch):
-    """Every test runs with no API keys, no Streamlit secrets and its own shared database (cache, limits, evals).
-    Live provider tests (tests/live) keep the real keys."""
-    from engine import settings, shared
+    """Every test runs with no API keys, no Streamlit secrets, no Supabase (tests/pg connect on purpose) and its
+    own shared database (cache, limits, evals). Live provider tests (tests/live) keep the real keys."""
+    from engine import db, settings, shared
 
     monkeypatch.setattr(shared, "SHARED_DB", tmp_path / "shared.db")
+    monkeypatch.setattr(db, "_dsn", None)
     if "live" in Path(str(request.node.fspath)).parts:
         return
     for name in AI_SETTINGS:

@@ -28,7 +28,7 @@ def daily_limit() -> int:
 def try_consume() -> bool:
     """Count one fresh AI read. False (and nothing counted) when today's limit is already reached."""
     with shared.connect() as c:
-        c.execute("INSERT OR IGNORE INTO ai_usage (day, fresh_reads) VALUES (?, 0)", (_today(),))
+        c.execute("INSERT INTO ai_usage (day, fresh_reads) VALUES (?, 0) ON CONFLICT DO NOTHING", (_today(),))
         cur = c.execute("UPDATE ai_usage SET fresh_reads = fresh_reads + 1 WHERE day = ? AND fresh_reads < ?",
                         (_today(), daily_limit()))
         return cur.rowcount == 1
@@ -43,7 +43,7 @@ def fresh_reads_today() -> int:
 def record_quota_error(model_id: str) -> int:
     """Count a quota error for this model today; returns today's count."""
     with shared.connect() as c:
-        c.execute("INSERT OR IGNORE INTO ai_failures (day, model_id, quota_errors) VALUES (?, ?, 0)",
+        c.execute("INSERT INTO ai_failures (day, model_id, quota_errors) VALUES (?, ?, 0) ON CONFLICT DO NOTHING",
                   (_today(), model_id))
         c.execute("UPDATE ai_failures SET quota_errors = quota_errors + 1 WHERE day = ? AND model_id = ?",
                   (_today(), model_id))

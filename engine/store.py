@@ -1,22 +1,22 @@
-"""SQLite storage: master data, the AP ledger, and a full audit trail of every run.
+"""Storage: master data, the AP ledger, and a full audit trail of every run.
 
 ledger  = invoices already approved or paid. Duplicate checks and PO consumption read from here.
 runs    = one row per processed invoice, with the decision and its place in the work queue.
 stages  = one row per stage per run, with timings and details (the audit trail the dashboard shows).
 resolutions = what a person decided about a queued run, and why. Nothing is ever deleted.
 
-Every function takes the database file first: each visitor has their own (see workspace.py), so one
-person's test runs never change what the next person sees.
+Every function takes the workspace first: a SQLite file when the app runs locally (see workspace.py), or an
+account in Supabase (db.Tenant), so one person's runs never change what the next person sees. SQL goes through
+db.py, which runs it on either.
 """
 from __future__ import annotations
 
 import csv
 import json
-import sqlite3
-from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+from . import db as database
 from .config import DATA
 
 SCHEMA = """
@@ -53,16 +53,14 @@ QUEUED_DECISIONS = ("REVIEW", "HOLD", "REJECT")
 ADDED_RUN_COLUMNS = {"queue_status": "TEXT DEFAULT 'none'"}
 
 
-@contextmanager
-def conn(db: Path):
-    db.parent.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(db, timeout=10)
-    c.row_factory = sqlite3.Row
-    try:
-        yield c
-        c.commit()
-    finally:
-        c.close()
+def conn(db):
+    """One transaction on a workspace: a SQLite file or a Supabase account."""
+    return database.connect(db)
+
+
+def _local_only(db, what: str) -> None:
+    if database.is_postgres(db):
+        raise TypeError(f"{what} rebuilds a local SQLite workspace, not a Supabase account")
 
 
 def _load_csv(c, table, path):
@@ -77,6 +75,7 @@ def _load_csv(c, table, path):
 
 def reset(db: Path):
     """Wipe everything and reload master data + seed ledger from CSV. Use before a demo."""
+    _local_only(db, "reset")
     with conn(db) as c:
         for t in ("vendors", "purchase_orders", "po_lines", "ledger", "runs", "stages", "resolutions"):
             c.execute(f"DROP TABLE IF EXISTS {t}")
@@ -96,17 +95,18 @@ def _upgrade(c) -> None:
 
 
 def ensure(db: Path):
+    _local_only(db, "ensure")
     with conn(db) as c:
         c.executescript(SCHEMA)
         _upgrade(c)
-        empty = c.execute("SELECT COUNT(*) FROM vendors").fetchone()[0] == 0
+        empty = c.execute("SELECT COUNT(*) AS n FROM vendors").fetchone()["n"] == 0
     if empty:
         reset(db)
 
 
-def q(db: Path, sql, args=()):
+def q(db, sql, args=()):
     with conn(db) as c:
-        return [dict(r) for r in c.execute(sql, args).fetchall()]
+        return c.execute(sql, args).fetchall()
 
 
 def vendors(db: Path):
@@ -144,14 +144,15 @@ def add_to_ledger(db: Path, row: dict):
 
 def start_run(db: Path, file_name, file_hash) -> int:
     with conn(db) as c:
-        cur = c.execute("INSERT INTO runs (started_at, file_name, file_hash) VALUES (?,?,?)",
-                        (datetime.now().isoformat(timespec="seconds"), file_name, file_hash))
-        return cur.lastrowid
+        row = c.execute("INSERT INTO runs (started_at, file_name, file_hash) VALUES (?,?,?) RETURNING id",
+                        (datetime.now().isoformat(timespec="seconds"), file_name, file_hash)).fetchone()
+        return row["id"]
 
 
 def log_stage(db: Path, run_id, idx, name, status, started_at, duration_ms, summary, detail):
     with conn(db) as c:
-        c.execute("INSERT INTO stages VALUES (?,?,?,?,?,?,?,?)",
+        c.execute("INSERT INTO stages (run_id, idx, name, status, started_at, duration_ms, summary, detail_json) "
+                  "VALUES (?,?,?,?,?,?,?,?)",
                   (run_id, idx, name, status, started_at, duration_ms, summary, json.dumps(detail, default=str)))
 
 

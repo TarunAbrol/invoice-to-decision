@@ -24,7 +24,11 @@ def get(file_hash: str, model_id: str) -> AIReadResult | None:
 
 def put(file_hash: str, result: AIReadResult) -> None:
     with shared.connect() as c:
-        c.execute("INSERT OR REPLACE INTO ai_cache VALUES (?,?,?,?,?,?,?)",
+        c.execute("INSERT INTO ai_cache (file_hash, model_id, fields_json, usage_json, latency_ms, input_mode, "
+                  "created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT (file_hash, model_id) DO UPDATE SET "
+                  "fields_json = excluded.fields_json, usage_json = excluded.usage_json, "
+                  "latency_ms = excluded.latency_ms, input_mode = excluded.input_mode, "
+                  "created_at = excluded.created_at",
                   (file_hash, result.model_id, result.fields.model_dump_json(),
                    json.dumps({"input_tokens": result.usage.input_tokens, "output_tokens": result.usage.output_tokens}),
                    result.latency_ms, result.input_mode, datetime.now().isoformat(timespec="seconds")))

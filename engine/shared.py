@@ -1,4 +1,4 @@
-"""The shared database (data/shared.db): what is global across visitors.
+"""The shared tables: what is global across visitors. In Supabase when it is configured, else data/shared.db.
 
 ai_cache    = AI reads, keyed by (file hash, model id), so the same invoice is never paid for twice.
 ai_usage    = fresh AI reads per day, for the daily limit that protects the owner's keys.
@@ -8,10 +8,10 @@ eval_runs   = accuracy evaluations, one row per reader per run.
 from __future__ import annotations
 
 import json
-import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
 
+from . import db as database
 from .config import DATA
 
 SHARED_DB = DATA / "shared.db"
@@ -29,15 +29,14 @@ CREATE TABLE IF NOT EXISTS eval_runs (
 
 @contextmanager
 def connect():
-    SHARED_DB.parent.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(SHARED_DB, timeout=10)
-    c.row_factory = sqlite3.Row
-    try:
+    """One transaction on the shared tables."""
+    if database.postgres_configured():
+        with database.connect(database.SHARED) as c:
+            yield c
+        return
+    with database.connect(SHARED_DB) as c:
         c.executescript(SCHEMA)
         yield c
-        c.commit()
-    finally:
-        c.close()
 
 
 def latest_eval(reader: str) -> dict | None:
