@@ -93,3 +93,31 @@ def test_a_session_cookie_signs_in_without_the_page():
     account, token = accounts.create_guest()
     assert auth.account_from_cookies({auth.COOKIE: token})["id"] == account["id"]
     assert auth.account_from_cookies({}) is None and auth.account_from_cookies({auth.COOKIE: "forged"}) is None
+
+
+class FakePool:
+    def close(self):
+        pass
+
+
+def test_a_code_reload_keeps_the_supabase_connection(monkeypatch):
+    """Streamlit re-imports the app's modules when its code changes, which resets the engine's connection
+    settings; the next run must reattach the pool it keeps, not fall back to local files (or open another)."""
+    from engine import db, pg_seed
+
+    pool, opened = FakePool(), []
+    monkeypatch.setattr(auth, "supabase_settings", lambda: {"SUPABASE_DB_URL": "postgresql://test"})
+    monkeypatch.setattr(db, "open_pool", lambda dsn: opened.append(dsn) or pool, raising=False)
+    monkeypatch.setattr(pg_seed, "ensure_demo_rows", lambda: None)
+    monkeypatch.setattr(pg_seed, "delete_idle_guests", lambda: None)
+    auth._connect.clear()
+    try:
+        auth.prepare_database()
+        monkeypatch.setattr(db, "_dsn", None)      # what a fresh import of engine/db.py starts with
+        monkeypatch.setattr(db, "_pool", None)
+        auth.prepare_database()
+        assert db.postgres_configured()
+        assert db._get_pool() is pool and opened == ["postgresql://test"]
+    finally:
+        db.configure_postgres(None)
+        auth._connect.clear()

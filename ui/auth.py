@@ -41,9 +41,12 @@ def make_client() -> SupabaseAuth:
 
 
 @st.cache_resource(show_spinner=False)
-def _connect(dsn: str) -> None:
-    database.configure_postgres(dsn)
+def _connect(dsn: str):
+    """One pool of connections per server, opened once; Streamlit keeps it when the app's code is reloaded."""
+    pool = database.open_pool(dsn)
+    database.configure_postgres(dsn, pool)
     pg_seed.ensure_demo_rows()
+    return pool
 
 
 def prepare_database() -> None:
@@ -51,7 +54,9 @@ def prepare_database() -> None:
     a week (at most hourly). Does nothing in local mode."""
     conf = supabase_settings()
     if conf:
-        _connect(conf["SUPABASE_DB_URL"])
+        dsn = conf["SUPABASE_DB_URL"]
+        # on every run: a code update re-imports the engine, which then forgets the database until told again
+        database.configure_postgres(dsn, _connect(dsn))
         pg_seed.delete_idle_guests()
 
 

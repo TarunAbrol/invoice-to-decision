@@ -47,14 +47,27 @@ _pool = None
 _pool_lock = threading.Lock()
 
 
-def configure_postgres(dsn: str | None) -> None:
+def open_pool(dsn: str):
+    """A small pool of connections to this Supabase database (session pooler)."""
+    from psycopg.rows import dict_row
+    from psycopg_pool import ConnectionPool
+
+    # prepare_threshold=None: no prepared statements, which a connection pooler may not keep
+    return ConnectionPool(dsn, min_size=1, max_size=5, open=True, check=ConnectionPool.check_connection,
+                          kwargs={"row_factory": dict_row, "prepare_threshold": None})
+
+
+def configure_postgres(dsn: str | None, pool=None) -> None:
     """Use this Supabase database (a session-pooler connection string) for accounts and shared tables.
-    None switches Postgres off, and the app keeps everything in local SQLite files."""
+    None switches Postgres off, and the app keeps everything in local SQLite files. pool: an open pool to use
+    (the app keeps one per server); without it a pool is opened when first needed."""
     global _dsn, _pool
     with _pool_lock:
-        if _pool is not None and dsn != _dsn:
-            _pool.close()
+        if _pool is not None and _pool is not pool and dsn != _dsn:
+            _pool.close()          # another database now: the old connections are not needed
             _pool = None
+        if pool is not None:
+            _pool = pool
         _dsn = dsn or None
 
 
@@ -175,12 +188,7 @@ def _get_pool():
         if _dsn is None:
             raise NotConfigured("No Supabase database is configured (set SUPABASE_DB_URL in the app's secrets).")
         if _pool is None:
-            from psycopg.rows import dict_row
-            from psycopg_pool import ConnectionPool
-
-            # prepare_threshold=None: no prepared statements, which a connection pooler may not keep
-            _pool = ConnectionPool(_dsn, min_size=1, max_size=5, open=True, check=ConnectionPool.check_connection,
-                                   kwargs={"row_factory": dict_row, "prepare_threshold": None})
+            _pool = open_pool(_dsn)
         return _pool
 
 
