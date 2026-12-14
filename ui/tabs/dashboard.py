@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import altair as alt
 import pandas as pd
@@ -37,8 +38,8 @@ def _runs_table(frame: pd.DataFrame) -> None:
         "headline": "Summary"})
 
 
-def render() -> None:
-    runs = pd.DataFrame(store.runs())
+def render(db: Path) -> None:
+    runs = pd.DataFrame(store.runs(db))
     done = runs[runs["decision"].notna()] if not runs.empty else runs
     if done.empty:
         with st.container(key="card-dash-empty"):
@@ -78,7 +79,7 @@ def render() -> None:
         pick = st.selectbox("Open a run", done["id"].tolist(),
                             format_func=lambda i: f"#{i} · {by_id.loc[i, 'file_name']} · "
                                                   f"{DECISION_STYLE[by_id.loc[i, 'decision']]['label']}")
-        run_row, stages = store.run_detail(int(pick))
+        run_row, stages = store.run_detail(db, int(pick))
         if run_row:
             result = json.loads(run_row["result_json"])
             decision_card(result)

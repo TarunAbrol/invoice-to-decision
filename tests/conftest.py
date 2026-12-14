@@ -38,11 +38,10 @@ def pdf(file: str) -> bytes:
 
 
 @pytest.fixture
-def fresh_db(tmp_path, monkeypatch):
+def fresh_db(tmp_path):
     """An isolated, freshly seeded database for one test."""
     db = tmp_path / "test.db"
-    monkeypatch.setattr(store, "DB_PATH", db)
-    store.reset()
+    store.reset(db)
     return db
 
 

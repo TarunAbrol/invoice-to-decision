@@ -7,8 +7,8 @@ from conftest import golden
 
 def test_sample_06_scores_both_open_pos(fresh_db):
     fields = golden("06_delta_scanned_no_po.pdf")
-    vendor = next(v for v in store.vendors() if v["vendor_id"] == "V004")
-    po, checks, info = rules.match_po(fields, vendor, store.purchase_orders(), Policy())
+    vendor = next(v for v in store.vendors(fresh_db) if v["vendor_id"] == "V004")
+    po, checks, info = rules.match_po(fields, vendor, store.purchase_orders(fresh_db), Policy())
     scores = {c["po"]: round(c["score"], 2) for c in info["candidates"]}
     assert scores == {"PO-2026-0163": 0.90, "PO-2026-0171": 0.57}
     assert po["po_number"] == "PO-2026-0163"

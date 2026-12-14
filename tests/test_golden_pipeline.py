@@ -17,7 +17,7 @@ def flagged(checks):
 def test_samples_01_to_13_give_labelled_results(fresh_db):
     for file in SAMPLES:
         exp = EXPECTED[file]
-        r = run(pdf(file), file, today=TODAY, fields_override=golden(file))
+        r = run(pdf(file), file, db=fresh_db, today=TODAY, fields_override=golden(file))
         assert r["decision"] == exp["expected_decision"], file
         assert r["po_matched"] == exp["po_matched"], file
         assert (r["po_info"] or {}).get("method") == exp["po_method"], file
@@ -32,7 +32,7 @@ def test_missing_subtotal_goes_to_review_without_crashing(fresh_db):
     # Regression: _explain once crashed looking for over-billing data when no subtotal was read.
     fields = golden("01_apex_clean_po_match.pdf")
     fields.update(subtotal=None, tax_total=None)
-    r = run(pdf("01_apex_clean_po_match.pdf"), "01.pdf", today=TODAY, fields_override=fields)
+    r = run(pdf("01_apex_clean_po_match.pdf"), "01.pdf", db=fresh_db, today=TODAY, fields_override=fields)
     assert r["decision"] == "REVIEW"
     amount = next(c for c in r["checks"] if c["id"] == "amount")
     assert "over_by" not in amount["data"]

@@ -92,7 +92,7 @@ def test_invalid_output_twice_raises_read_error(fake_model):
 
 # ---------- end to end through the pipeline ----------
 def test_ai_reader_end_to_end(fresh_db, fake_model):
-    r = run(pdf(INVOICE_01), INVOICE_01, model_id="fake", today=TODAY)
+    r = run(pdf(INVOICE_01), INVOICE_01, db=fresh_db, model_id="fake", today=TODAY)
     assert r["decision"] == "APPROVE"
     assert r["fields"]["source"] == "ai"
     assert checks_by_id(r)["consensus"]["outcome"] == "pass"
@@ -108,7 +108,7 @@ def ai_usage(ai):
 
 def test_unseen_layout_approves_when_rules_reader_finds_nothing_to_compare(fresh_db, fake_model):
     # Sample 10: the rules reader can't find the number or total, so those are unconfirmed, not disagreements.
-    r = run(pdf("10_orion_new_layout.pdf"), "10.pdf", model_id="fake", today=TODAY)
+    r = run(pdf("10_orion_new_layout.pdf"), "10.pdf", db=fresh_db, model_id="fake", today=TODAY)
     assert r["decision"] == "APPROVE"
     consensus = checks_by_id(r)["consensus"]
     assert (consensus["outcome"], consensus["action"]) == ("info", None)
@@ -117,7 +117,7 @@ def test_unseen_layout_approves_when_rules_reader_finds_nothing_to_compare(fresh
 
 def test_bad_ai_output_falls_back_to_rules_with_a_warning(fresh_db, fake_model):
     fake_model["replies"] = ["{broken", "{still broken"]
-    r = run(pdf(INVOICE_01), INVOICE_01, model_id="fake", today=TODAY)
+    r = run(pdf(INVOICE_01), INVOICE_01, db=fresh_db, model_id="fake", today=TODAY)
     assert r["fields"]["source"] == "rules"
     assert checks_by_id(r)["ai"]["outcome"] == "warn"
     assert r["decision"] == "APPROVE"  # the rules reader handles this sample on its own
@@ -125,7 +125,7 @@ def test_bad_ai_output_falls_back_to_rules_with_a_warning(fresh_db, fake_model):
 
 def test_quota_error_falls_back_with_plain_notice(fresh_db, fake_model):
     fake_model["error"] = AIQuotaError("429 Too Many Requests")
-    r = run(pdf(INVOICE_01), INVOICE_01, model_id="fake", today=TODAY)
+    r = run(pdf(INVOICE_01), INVOICE_01, db=fresh_db, model_id="fake", today=TODAY)
     assert checks_by_id(r)["ai"]["message"] == QUOTA_NOTICE
     assert r["fields"]["source"] == "rules"
 
@@ -133,7 +133,7 @@ def test_quota_error_falls_back_with_plain_notice(fresh_db, fake_model):
 def test_three_quota_errors_hide_the_model_for_the_day(fresh_db, fake_model):
     fake_model["error"] = AIQuotaError("429")
     for _ in range(3):
-        run(pdf(INVOICE_01), INVOICE_01, model_id="fake", today=TODAY, fresh=True)
+        run(pdf(INVOICE_01), INVOICE_01, db=fresh_db, model_id="fake", today=TODAY, fresh=True)
     assert limits.hidden_today("fake")
     assert catalogue.listed_models() == []
 
@@ -157,7 +157,7 @@ def test_fresh_read_skips_the_cache(fake_model):
 
 def test_daily_limit_falls_back_to_rules(fresh_db, fake_model, monkeypatch):
     monkeypatch.setenv("AI_DAILY_LIMIT", "0")
-    r = run(pdf(INVOICE_01), INVOICE_01, model_id="fake", today=TODAY)
+    r = run(pdf(INVOICE_01), INVOICE_01, db=fresh_db, model_id="fake", today=TODAY)
     assert checks_by_id(r)["ai"]["message"] == "Daily AI limit reached; used the rules reader."
     assert r["fields"]["source"] == "rules"
 

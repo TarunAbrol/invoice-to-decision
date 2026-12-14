@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 INVOICES = ROOT / "invoices"
+# Database for command-line runs (run_all.py). The app gives each visitor their own (engine/workspace.py).
 DB_PATH = Path(os.environ.get("INVOICE_DB", DATA / "runs.db"))
 
 # The company receiving the invoices (the "buyer"). Invoices must be addressed to this GSTIN.

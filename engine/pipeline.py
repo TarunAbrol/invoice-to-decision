@@ -2,14 +2,15 @@
 
     read -> extract -> validate -> verify vendor -> duplicates -> match PO -> decide
 
-Call run(pdf_bytes, file_name, on_stage=callback). The callback receives an event when each
-stage starts and finishes, which is what drives the live run view in the app.
+Call run(pdf_bytes, file_name, db=workspace_db, on_stage=callback). The callback receives an event when
+each stage starts and finishes, which is what drives the live run view in the app.
 """
 from __future__ import annotations
 
 import copy
 import time
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from . import rules, store
 from .config import Policy
@@ -41,16 +42,17 @@ def consensus_check(cross: CrossCheck) -> tuple[dict | None, float]:
     return rules.chk("consensus", "Readers agree", "pass", "AI and rules readers agree on number, PO and amounts."), 1.0
 
 
-def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, model_id: str | None = None,
+def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: Path, model_id: str | None = None,
         fresh: bool = False, on_stage=None, today: date | None = None, fields_override: dict | None = None) -> dict:
     """Process one invoice.
 
+    db: the workspace database the run reads master data from and records itself in.
     model_id: catalogue id of the AI reader, or None for rules + OCR only. fresh: skip the AI cache.
     fields_override is a test/evaluation hook: use these fields instead of reading the document
     (every check and the decision run exactly as normal).
     """
     policy = policy or Policy()
-    store.ensure()
+    store.ensure(db)
     emit = on_stage or (lambda e: None)
     t_run = time.perf_counter()
     result = {"file_name": file_name, "checks": [], "stages": []}
@@ -68,14 +70,14 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, model
         result["stages"].append(ev)
         result["checks"] += checks
         if run_id:
-            store.log_stage(run_id, idx, name, status, started, ms, summary, {"checks": checks, "detail": detail})
+            store.log_stage(db, run_id, idx, name, status, started, ms, summary, {"checks": checks, "detail": detail})
         emit(ev)
         return detail
 
     # 1. read
     run_id = None
     rd = read_pdf(pdf_bytes)
-    run_id = store.start_run(file_name, rd.file_hash)
+    run_id = store.start_run(db, file_name, rd.file_hash)
     result["run_id"] = run_id
 
     def s_read():
@@ -128,7 +130,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, model
     stage(2, lambda: ("Arithmetic, GST, GSTIN and dates.", rules.validate(fields, trust, policy, today), {}))
 
     # 4. vendor
-    vendors = store.vendors()
+    vendors = store.vendors(db)
     vendor_box = {}
 
     def s_vendor():
@@ -142,14 +144,14 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, model
 
     # 5. duplicates
     stage(4, lambda: ("Compared with the AP ledger (approved and paid invoices).",
-                      rules.check_duplicates(fields, v, store.ledger(), store.runs_with_hash(rd.file_hash), policy),
+                      rules.check_duplicates(fields, v, store.ledger(db), store.runs_with_hash(db, rd.file_hash), policy),
                       {}))
 
     # 6. PO
     po_box = {}
 
     def s_po():
-        po, checks, info = rules.match_po(fields, v, store.purchase_orders(), policy)
+        po, checks, info = rules.match_po(fields, v, store.purchase_orders(db), policy)
         po_box["po"], po_box["info"] = po, info
         return ((f"{po['po_number']} ({info['method']})" if po else "No PO matched."), checks, info)
     stage(5, s_po)
@@ -183,7 +185,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, model
         result.update(decision=decision, confidence=round(conf, 2), confidence_level=level, reasons=reasons,
                       other_flags=others, headline=headline, next_action=next_action, message=message)
         if decision == "APPROVE" and v:
-            store.add_to_ledger({"vendor_id": v["vendor_id"], "invoice_number": fields.get("invoice_number"),
+            store.add_to_ledger(db, {"vendor_id": v["vendor_id"], "invoice_number": fields.get("invoice_number"),
                                  "invoice_date": fields.get("invoice_date"), "po_number": po["po_number"] if po else None,
                                  "subtotal": fields.get("subtotal"), "tax": fields.get("tax_total"),
                                  "total": fields.get("total"), "note": f"Auto-approved in run #{run_id}",
@@ -193,7 +195,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, model
 
     ms = int((time.perf_counter() - t_run) * 1000)
     result["duration_ms"] = ms
-    store.finish_run(run_id, result, ms)
+    store.finish_run(db, run_id, result, ms)
     return result
 
 

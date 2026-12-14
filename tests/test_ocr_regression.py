@@ -7,5 +7,5 @@ from conftest import EXPECTED, SAMPLES, TODAY, pdf, requires_tesseract
 @requires_tesseract
 def test_rules_reader_with_ocr_gives_known_decisions(fresh_db):
     for file in SAMPLES:
-        r = run(pdf(file), file, today=TODAY)
+        r = run(pdf(file), file, db=fresh_db, today=TODAY)
         assert r["decision"] == EXPECTED[file]["expected_decision_rules_only"], file

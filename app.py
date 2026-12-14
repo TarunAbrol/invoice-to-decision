@@ -12,13 +12,13 @@ import streamlit as st
 from engine import store
 from engine.config import Policy
 from engine.reader import ocr_available
-from ui import picker, theme
+from ui import picker, state, theme
 from ui.components import footer, header
 from ui.tabs import dashboard, master, process
 
 st.set_page_config(page_title="Invoice to Decision", page_icon=":material/receipt_long:", layout="wide")
 theme.apply()
-store.ensure()
+db = state.workspace_db()   # this visitor's own runs, ledger and queue
 
 
 def sidebar() -> tuple[Policy, float]:
@@ -36,10 +36,12 @@ def sidebar() -> tuple[Policy, float]:
                          help="Slows the live view so viewers can follow each stage. "
                               "Processing itself takes well under a second without AI.")
         if st.button("Reset demo data", icon=":material/restart_alt:", width="stretch",
-                     help="Restores vendors, POs and ledger, and clears the run history."):
-            store.reset()
+                     help="Restores vendors, POs and ledger, and clears the run history, in your workspace only."):
+            store.reset(db)
             st.session_state.pop("last", None)
-            st.toast("Demo data reset.", icon=":material/check_circle:")
+            st.toast("Demo data reset for your workspace.", icon=":material/check_circle:")
+        st.caption(f"Workspace `{state.workspace_id()}`: your runs are private to this link. "
+                   "Bookmark it to come back to them; unused workspaces are cleared after 7 days.")
     policy = Policy(tolerance_pct=tolerance_pct, tolerance_abs=float(tolerance_abs), max_invoice_age_days=int(max_age))
     return policy, pace
 
@@ -48,9 +50,9 @@ policy, pace = sidebar()
 header(picker.reader_label(picker.selected_model_id()), ocr_ok=ocr_available())
 tab_process, tab_dashboard, tab_master = st.tabs(["Process invoice", "Dashboard", "Master data"])
 with tab_process:
-    process.render(policy, pace)
+    process.render(db, policy, pace)
 with tab_dashboard:
-    dashboard.render()
+    dashboard.render(db)
 with tab_master:
-    master.render()
+    master.render(db)
 footer()

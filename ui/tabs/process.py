@@ -79,7 +79,7 @@ def _reader_bar() -> None:
                         help="Re-read with the AI even if this file was read before. Costs a fresh AI call.")
 
 
-def render(policy: Policy, pace: float) -> None:
+def render(db: Path, policy: Policy, pace: float) -> None:
     _reader_bar()
     if not ocr_available():
         st.info("OCR not available on this server: scanned invoices are read by the AI reader, "
@@ -106,11 +106,11 @@ def render(policy: Policy, pace: float) -> None:
             stepper.markdown(stepper_html(steps_from_result(last) if last else pending_steps(STAGES)),
                              unsafe_allow_html=True)
             if go and pdf_bytes:
-                _run_live(pdf_bytes, name, policy, pace, stepper)
+                _run_live(db, pdf_bytes, name, policy, pace, stepper)
         _result_cards()
 
 
-def _run_live(pdf_bytes: bytes, name: str, policy: Policy, pace: float, stepper) -> None:
+def _run_live(db: Path, pdf_bytes: bytes, name: str, policy: Policy, pace: float, stepper) -> None:
     steps = pending_steps(STAGES)
 
     def on_stage(event):
@@ -125,7 +125,7 @@ def _run_live(pdf_bytes: bytes, name: str, policy: Policy, pace: float, stepper)
             time.sleep(pace)
 
     try:
-        st.session_state["last"] = run(pdf_bytes, name, policy, model_id=picker.selected_model_id(),
+        st.session_state["last"] = run(pdf_bytes, name, policy, db=db, model_id=picker.selected_model_id(),
                                        fresh=st.session_state.get("fresh_read", False), on_stage=on_stage)
     except UnreadableDocument as e:
         st.session_state.pop("last", None)
