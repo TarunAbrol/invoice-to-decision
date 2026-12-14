@@ -9,7 +9,7 @@
 
 create schema if not exists goodinvoice;
 
--- ---------- accounts and sessions (server only) ----------
+-- ---------- accounts and sessions (an account may read and edit only its own company profile) ----------
 create table goodinvoice.accounts (
   id uuid primary key default gen_random_uuid(),
   kind text not null check (kind in ('guest', 'password', 'google')),

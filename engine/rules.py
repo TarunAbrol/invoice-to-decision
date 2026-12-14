@@ -45,7 +45,9 @@ def _d(s):
 
 
 # ---------------- Stage 3: validate the document itself ----------------
-def validate(f: dict, read_method: str, policy: Policy, today: date | None = None) -> list[dict]:
+def validate(f: dict, read_method: str, policy: Policy, today: date | None = None,
+             company: dict = BUYER) -> list[dict]:
+    """The checks on the invoice itself. company is who the invoice must be billed to (name, gstin, state_code)."""
     today = today or date.today()
     out = []
     exact = read_method == "text-layer"  # arithmetic errors on a clean PDF are the vendor's; on OCR they may be ours
@@ -68,11 +70,12 @@ def validate(f: dict, read_method: str, policy: Policy, today: date | None = Non
         else:
             out.append(chk("gstin", "Vendor GSTIN", "pass", f"{g} has a valid format and checksum."))
 
+    # an invoice billed to another GSTIN can't be claimed as our input tax credit
     b = f.get("buyer_gstin")
-    if b == BUYER["gstin"]:
-        out.append(chk("buyer", "Billed to us", "pass", f"Addressed to {BUYER['name']} ({b})."))
+    if b == company["gstin"]:
+        out.append(chk("buyer", "Billed to us", "pass", f"Addressed to {company['name']} ({b})."))
     else:
-        out.append(chk("buyer", "Billed to us", "warn", f"Our GSTIN {BUYER['gstin']} is not on the invoice "
+        out.append(chk("buyer", "Billed to us", "warn", f"Our GSTIN {company['gstin']} is not on the invoice "
                        f"(found {b or 'none'}). Input tax credit could be lost.", "REVIEW"))
 
     sub, tax, tot = f.get("subtotal"), f.get("tax_total"), f.get("total")
@@ -107,7 +110,7 @@ def validate(f: dict, read_method: str, policy: Policy, today: date | None = Non
     types = {t.get("type") for t in f.get("tax_lines") or []}
     vs = gst.state_code(g)
     if types and vs:
-        intra = vs == BUYER["state_code"]
+        intra = vs == company["state_code"]
         ok = (types >= {"CGST", "SGST"}) if intra else ("IGST" in types)
         want = "CGST + SGST (same state)" if intra else "IGST (different state)"
         if ok:

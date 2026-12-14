@@ -4,6 +4,7 @@ ledger  = invoices already approved or paid. Duplicate checks and PO consumption
 runs    = one row per processed invoice, with the decision and its place in the work queue.
 stages  = one row per stage per run, with timings and details (the audit trail the dashboard shows).
 resolutions = what a person decided about a queued run, and why. Nothing is ever deleted.
+accounts = the company the invoices are billed to (engine/company_data.py); a local file has one row.
 
 Every function takes the workspace first: a SQLite file when the app runs locally (see workspace.py), or an
 account in Supabase (db.Tenant), so one person's runs never change what the next person sees. SQL goes through
@@ -43,6 +44,9 @@ CREATE TABLE IF NOT EXISTS stages (
   summary TEXT, detail_json TEXT);
 CREATE TABLE IF NOT EXISTS resolutions (
   id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER, action TEXT, reason TEXT, amount REAL, created_at TEXT);
+CREATE TABLE IF NOT EXISTS accounts (
+  id INTEGER PRIMARY KEY CHECK (id = 1), company_name TEXT, company_gstin TEXT, company_state TEXT,
+  uses_own_data INTEGER NOT NULL DEFAULT 0);
 """
 
 # Ledger statuses that use up a PO's value.
@@ -71,15 +75,22 @@ def _load_csv(c, table, path):
 
 
 def reset(db: Path):
-    """Start the workspace again. Locally: wipe everything and reload master data + seed ledger from CSV.
-    For a Supabase account: delete its runs (with their stages and resolutions) and the ledger rows its
-    approvals added; the demo company and any data the account imported stay."""
+    """Start the workspace again: delete its runs (with their stages and resolutions) and the ledger rows its
+    approvals added. Master data stays, so a company's own imported suppliers and POs survive a reset. A local
+    file on the demo company is wiped and reloaded from CSV instead (also how a new file is made)."""
     if database.is_postgres(db):
         with conn(db) as c:
             c.execute("DELETE FROM ledger WHERE tenant_id = auth.uid() AND source_run IS NOT NULL")
             c.execute("DELETE FROM runs WHERE tenant_id = auth.uid()")
         return
     with conn(db) as c:
+        c.executescript(SCHEMA)
+        own = c.execute("SELECT uses_own_data FROM accounts WHERE id = 1").fetchone()
+        if own and own["uses_own_data"]:
+            for t in ("resolutions", "stages", "runs"):
+                c.execute(f"DELETE FROM {t}")
+            c.execute("DELETE FROM ledger WHERE source_run IS NOT NULL")
+            return
         for t in ("vendors", "purchase_orders", "po_lines", "ledger", "runs", "stages", "resolutions"):
             c.execute(f"DROP TABLE IF EXISTS {t}")
         c.executescript(SCHEMA)

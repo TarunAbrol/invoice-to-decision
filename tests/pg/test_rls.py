@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from engine import db, pg_seed, store
+from engine import company_data, db, gst, pg_seed, store
 
 DSN = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DSN, reason="TEST_DATABASE_URL not set")
@@ -70,3 +70,31 @@ def test_reset_clears_only_this_accounts_work(two_accounts):
     store.reset(a)
     assert store.runs(a) == [] and [r["id"] for r in store.runs(b)] == [kept]
     assert len(store.vendors(a)) == 13                                  # the demo company is untouched
+
+
+def test_an_account_changes_only_its_own_company_profile(two_accounts):
+    a, b = two_accounts
+    company_data.set_company(a, "Acme Traders Pvt Ltd", "27AAACA1234B1Z" + gst.checksum_char("27AAACA1234B1Z"))
+    assert company_data.company(a)["name"] == "Acme Traders Pvt Ltd"
+    assert company_data.company(b)["name"] == "Wide World Importers India Pvt Ltd"
+    with db.connect(b) as c:
+        assert c.execute("UPDATE accounts SET company_name = 'x' WHERE id = ?", (a.account_id,)).rowcount == 0
+        assert c.execute("SELECT COUNT(*) AS n FROM accounts").fetchone()["n"] == 1     # only its own row
+
+
+def test_an_account_cannot_change_how_it_signs_in(two_accounts):
+    import psycopg
+
+    a, _ = two_accounts
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with db.connect(a) as c:
+            c.execute("UPDATE accounts SET kind = 'password' WHERE id = ?", (a.account_id,))
+
+
+def test_an_import_stays_in_its_account(two_accounts):
+    a, b = two_accounts
+    assert company_data.import_own_data(a, company_data.VENDORS_TEMPLATE, company_data.POS_TEMPLATE) == []
+    assert company_data.company(a)["uses_own_data"] and not company_data.company(b)["uses_own_data"]
+    assert len(store.vendors(b)) == 13 and len(store.vendors(a)) == 2
+    company_data.use_demo_data(a)
+    assert len(store.vendors(a)) == 13

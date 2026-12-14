@@ -14,7 +14,7 @@ import json
 import re
 
 from .. import rules
-from ..config import BUYER, SIGN_OFF, Policy
+from ..config import BUYER, Policy, sign_off
 from ..parse import norm_invoice_no, norm_po
 from . import catalogue, limits, providers
 from .base import AILimitError, AIQuotaError, AIReadError, AIRequest, ModelSpec, load_json_object
@@ -99,6 +99,7 @@ def email_facts(result: dict) -> dict:
     if over:
         amounts.update(over_by=over["data"]["over_by"], left_on_po=over["data"]["remaining"])
     return {
+        "company": result.get("company") or BUYER["name"],
         "vendor": result.get("vendor_name") or f.get("vendor_name"),
         "invoice_number": f.get("invoice_number"),
         "invoice_date": f.get("invoice_date"),
@@ -135,7 +136,7 @@ def template_email(result: dict) -> str:
     else:
         subject = f"Correction needed on {inv}"
         body = f"We can't process {inv} as issued: {' '.join(facts['issues'])} Please send a corrected invoice."
-    return f"Subject: {subject}\n\nHello {facts['vendor'] or 'vendor'} team,\n\n{body}\n\n{SIGN_OFF}"
+    return f"Subject: {subject}\n\nHello {facts['vendor'] or 'vendor'} team,\n\n{body}\n\n{sign_off(facts['company'])}"
 
 
 # ---------------- the fact check ----------------
@@ -271,7 +272,7 @@ def draft_vendor_email(model_id: str, facts: dict) -> dict:
     {text, ok, discarded, problems, note}: text is the draft when ok; otherwise show the template and the note.
     Raises AIReadError if model_id isn't an available model (then only the template is offered)."""
     spec = _available_spec(model_id)
-    prompt = EMAIL_PROMPT.format(company=BUYER["name"], vendor=facts.get("vendor") or "the vendor",
+    prompt = EMAIL_PROMPT.format(company=facts.get("company") or BUYER["name"], vendor=facts.get("vendor") or "the vendor",
                                  ask=facts.get("ask", ""),
                                  facts=json.dumps(facts, indent=2, ensure_ascii=False))
     try:

@@ -1,5 +1,6 @@
 """The Supabase migrations match what the engine uses: every SQLite table and column exists in Postgres, and every
-table is protected by row-level security (accounts' own tables with the four policies, the rest server-only)."""
+table is protected by row-level security (accounts' own tables with the four policies, an account's own profile row,
+the rest server-only)."""
 import re
 import sqlite3
 
@@ -11,7 +12,7 @@ from engine.config import ROOT
 MIGRATIONS = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))
 SQL = re.sub(r"--[^\n]*", "", "\n".join(p.read_text(encoding="utf-8") for p in MIGRATIONS).lower())  # no comments
 TENANT_TABLES = ["vendors", "purchase_orders", "po_lines", "ledger", "runs", "stages", "resolutions"]
-SERVER_TABLES = ["accounts", "sessions", "ai_cache", "ai_usage", "ai_failures", "eval_runs"]
+SERVER_TABLES = ["sessions", "ai_cache", "ai_usage", "ai_failures", "eval_runs"]
 
 
 def _split_top_level(body: str) -> list[str]:
@@ -67,6 +68,17 @@ def test_account_tables_have_a_tenant_and_the_four_policies(table):
 def test_server_tables_have_rls_and_no_policy_for_accounts(table):
     assert f"alter table goodinvoice.{table} enable row level security" in SQL
     assert not re.search(rf"create policy \w+ on goodinvoice\.{table}\b", SQL)
+
+
+def test_an_account_reads_and_changes_only_its_own_company_profile():
+    assert "alter table goodinvoice.accounts enable row level security" in SQL
+    policies = re.findall(r"create policy (\w+) on goodinvoice\.accounts\s+for (\w+) to authenticated(.*?);", SQL, re.S)
+    assert sorted(action for _, action, _ in policies) == ["select", "update"]          # no insert, no delete
+    assert all(body.count("id = (select auth.uid())") == (2 if action == "update" else 1)
+               for _, action, body in policies)
+    grants = re.findall(r"grant ([^;]*) on goodinvoice\.accounts to authenticated", SQL)
+    assert sorted(grants) == ["select (id, company_name, company_gstin, company_state, uses_own_data)",
+                              "update (company_name, company_gstin, company_state, uses_own_data)"]
 
 
 def test_accounts_never_see_another_accounts_rows():

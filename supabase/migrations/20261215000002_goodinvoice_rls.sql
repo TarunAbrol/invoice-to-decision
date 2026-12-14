@@ -2,8 +2,9 @@
 --
 -- The app's server runs each account's statements as role authenticated with auth.uid() = the account id.
 -- An account reads its own rows, plus the shared demo company's rows (tenant_id NULL) while it uses the demo
--- company; it can add, change and delete only its own rows. Tables without a policy (accounts, sessions and
--- the shared AI and evaluation tables) are closed to accounts: only the server's own role uses them.
+-- company; it can add, change and delete only its own rows. In accounts it sees only its own row and can change
+-- only its company profile. Tables without a policy (sessions and the shared AI and evaluation tables) are
+-- closed to accounts: only the server's own role uses them.
 
 -- Does the signed-in account use the demo company? (Reads only the caller's own account row.)
 create function goodinvoice.sees_demo()
@@ -101,8 +102,16 @@ create policy resolutions_update on goodinvoice.resolutions
 create policy resolutions_delete on goodinvoice.resolutions
   for delete to authenticated using (tenant_id = (select auth.uid()));
 
--- ---------- server only: row-level security on, no policy, so accounts get nothing ----------
+-- ---------- an account's own row: it can change its company profile, never how it signs in ----------
 alter table goodinvoice.accounts enable row level security;
+grant select (id, company_name, company_gstin, company_state, uses_own_data) on goodinvoice.accounts to authenticated;
+grant update (company_name, company_gstin, company_state, uses_own_data) on goodinvoice.accounts to authenticated;
+create policy accounts_select on goodinvoice.accounts
+  for select to authenticated using (id = (select auth.uid()));
+create policy accounts_update on goodinvoice.accounts
+  for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
+
+-- ---------- server only: row-level security on, no policy, so accounts get nothing ----------
 alter table goodinvoice.sessions enable row level security;
 alter table goodinvoice.ai_cache enable row level security;
 alter table goodinvoice.ai_usage enable row level security;

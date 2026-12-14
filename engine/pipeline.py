@@ -12,8 +12,8 @@ import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import rules, settings, store
-from .config import SIGN_OFF, Policy
+from . import company_data, rules, settings, store
+from .config import Policy, sign_off
 from .extract import CrossCheck, extract
 from .reader import read_pdf
 
@@ -70,9 +70,10 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
     policy = policy or Policy()
     today = today or settings.demo_today()   # None: the real date
     store.ensure(db)
+    company = company_data.company(db)   # who the invoices must be billed to: the demo company or the account's own
     emit = on_stage or (lambda e: None)
     t_run = time.perf_counter()
-    result = {"file_name": file_name, "checks": [], "stages": []}
+    result = {"file_name": file_name, "company": company["name"], "checks": [], "stages": []}
 
     def stage(idx, fn):
         name = STAGES[idx]
@@ -119,7 +120,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
         fields = copy.deepcopy(fields_override)
         meta = {"reader": "injected", "cross_check": None, "ai": None, "ai_notice": None}
     else:
-        fields, meta = extract(rd.text, rd.images, pdf_bytes, model_id, fresh)
+        fields, meta = extract(rd.text, rd.images, pdf_bytes, model_id, fresh, company)
     result["fields"] = fields
     result["ai"] = meta["ai"]
     result["ai_notice"] = meta["ai_notice"]   # why the AI reader was not used, in plain words (or None)
@@ -145,7 +146,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
     # If the two readers disagree, an arithmetic failure may be our misread, not the vendor's error:
     # pass "uncertain" so validation flags it for review instead of rejecting the vendor's invoice.
     trust = rd.method if not (cross and cross.disagreements) else "uncertain"
-    stage(2, lambda: ("Arithmetic, GST, GSTIN and dates.", rules.validate(fields, trust, policy, today), {}))
+    stage(2, lambda: ("Arithmetic, GST, GSTIN and dates.", rules.validate(fields, trust, policy, today, company), {}))
 
     # 4. vendor
     vendors = store.vendors(db)
@@ -201,7 +202,8 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
         reasons = [c["message"] for c in acts if c["action"] == decision] or \
                   [c["message"] for c in result["checks"] if c["outcome"] == "info"]
         others = [c["message"] for c in acts if c["action"] != decision]
-        headline, next_action, message = _explain(decision, fields, v, po, po_box.get("info") or {}, acts)
+        headline, next_action, message = _explain(decision, fields, v, po, po_box.get("info") or {}, acts,
+                                                  company["name"])
         result.update(decision=decision, confidence=round(conf, 2), confidence_level=level, reasons=reasons,
                       other_flags=others, headline=headline, next_action=next_action, message=message)
         if decision == "APPROVE" and v:
@@ -219,7 +221,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
     return result
 
 
-def _explain(decision, f, v, po, po_info, acts):
+def _explain(decision, f, v, po, po_info, acts, company_name):
     rs = rules.rs
     inv = f.get("invoice_number") or "this invoice"
     vend = v["vendor_name"] if v else (f.get("vendor_name") or "the vendor")
@@ -255,12 +257,12 @@ def _explain(decision, f, v, po, po_info, acts):
             msg = (f"Subject: {inv} already processed\n\nHello {vend} team,\n\nWe received {inv} again. It matches an "
                    "invoice we have already processed, so we will not pay it a second time. If you believe this is a "
                    "separate charge, please send a new invoice with its own number and the supporting delivery "
-                   f"details.\n\n{SIGN_OFF}")
+                   f"details.\n\n{sign_off(company_name)}")
         else:
             head = f"Sent back: {inv} from {vend} has errors the vendor must fix."
             nxt = "Email the vendor for a corrected invoice (draft below). Nothing is paid until it arrives."
             msg = (f"Subject: Correction needed on {inv}\n\nHello {vend} team,\n\nWe can't process {inv} as issued: {why} "
-                   f"Please send a corrected invoice with the same PO reference.\n\n{SIGN_OFF}")
+                   f"Please send a corrected invoice with the same PO reference.\n\n{sign_off(company_name)}")
         return head, nxt, msg
 
     # REVIEW

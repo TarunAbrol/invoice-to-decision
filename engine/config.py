@@ -11,14 +11,19 @@ INVOICES = ROOT / "invoices"
 # Database for command-line runs (run_all.py). The app gives each visitor their own (engine/workspace.py).
 DB_PATH = Path(os.environ.get("INVOICE_DB", DATA / "runs.db"))
 
-# The company receiving the invoices (the "buyer"). Invoices must be addressed to this GSTIN.
+# The demo company receiving the invoices (the "buyer"). Invoices must be addressed to its GSTIN. An account can
+# set its own company instead (engine/company_data.py); every check then uses that one.
 BUYER = {
     "name": "Wide World Importers India Pvt Ltd",
     "gstin": "29AAACW4127K1Z3",
     "state_code": "29",  # Karnataka
 }
-# How emails to vendors are signed.
-SIGN_OFF = f"Thanks,\nAccounts Payable, {BUYER['name']}"
+
+
+def sign_off(company_name: str = BUYER["name"]) -> str:
+    """How emails to vendors are signed."""
+    return f"Thanks,\nAccounts Payable, {company_name}"
+
 
 GST_RATE = 0.18
 

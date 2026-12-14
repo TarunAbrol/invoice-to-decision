@@ -35,7 +35,8 @@ def _trailing_numbers(line: str) -> tuple[str, list[float]]:
 
 
 # ---------------- rules reader ----------------
-def extract_rules(text: str) -> dict:
+def extract_rules(text: str, company: dict = BUYER) -> dict:
+    """Read the fields with patterns. company tells our own GSTIN apart from the vendor's."""
     lines = [l.strip() for l in text.splitlines() if l.strip()]
     low = [l.lower() for l in lines]
     out = {
@@ -55,7 +56,7 @@ def extract_rules(text: str) -> dict:
 
     # GSTINs: buyer is ours, vendor is the other one
     for g in gst.find_all(text):
-        if g["gstin"] == BUYER["gstin"]:
+        if g["gstin"] == company["gstin"]:
             out["buyer_gstin"] = g["gstin"]
         elif out["vendor_gstin"] is None:
             out["vendor_gstin"], out["vendor_gstin_repaired"] = g["gstin"], g["repaired"]
@@ -171,9 +172,9 @@ def compare(ai: dict, rules: dict) -> CrossCheck:
 
 
 def extract(text: str, images: list[bytes], pdf_bytes: bytes, model_id: str | None = None,
-            fresh: bool = False) -> tuple[dict, dict]:
+            fresh: bool = False, company: dict = BUYER) -> tuple[dict, dict]:
     """Returns (fields, meta). meta says which reader was used, how the readers compared, and any AI notice."""
-    rules = extract_rules(text)
+    rules = extract_rules(text, company)
     meta = {"reader": "rules", "cross_check": None, "ai": None, "ai_notice": None}
     fields = rules
     if model_id:
