@@ -142,6 +142,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
     stage(3, s_vendor)
     v = vendor_box.get("v")
     result["vendor_name"] = v["vendor_name"] if v else fields.get("vendor_name")
+    result["vendor_id"] = v["vendor_id"] if v else None
 
     # 5. duplicates
     stage(4, lambda: ("Compared with the AP ledger (approved and paid invoices).",

@@ -8,7 +8,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from engine import store
+from engine import queue, store
 
 from ..components import ai_read_panel, card_title, decision_card, empty_state, inr, stepper_html
 from ..theme import DECISION_COLORS, DECISION_ORDER, DECISION_STYLE
@@ -38,6 +38,18 @@ def _runs_table(frame: pd.DataFrame) -> None:
         "headline": "Summary"})
 
 
+def _resolutions(db: Path, run_id: int) -> None:
+    """What people decided about this run in the work queue, oldest first."""
+    rows = store.resolutions(db, run_id)
+    if not rows:
+        return
+    st.markdown('<div class="itd-section">Work queue actions</div>', unsafe_allow_html=True)
+    table = pd.DataFrame([{"When": r["created_at"].replace("T", " "), "Action": queue.ACTION_LABELS[r["action"]],
+                           "Reason": r["reason"], "Amount (₹)": r["amount"]} for r in rows])
+    st.dataframe(table, hide_index=True, width="stretch", column_config={
+        "Amount (₹)": st.column_config.NumberColumn(format="localized")})
+
+
 def render(db: Path) -> None:
     runs = pd.DataFrame(store.runs(db))
     done = runs[runs["decision"].notna()] if not runs.empty else runs
@@ -51,19 +63,19 @@ def render(db: Path) -> None:
     cols[0].metric("Invoices processed", len(done), border=True)
     cols[1].metric("Auto-approved", f"{len(approved) / len(done):.0%}", f"{len(approved)} invoices", border=True,
                    delta_color="off")
-    cols[2].metric("Needs a person", int(done.decision.isin(["REVIEW", "HOLD"]).sum()), border=True)
+    waiting = done[done.queue_status == "open"]
+    cols[2].metric("Open in work queue", len(waiting), border=True)
     cols[3].metric("Value approved", inr(approved.total.sum()), border=True)
     cols[4].metric("Avg processing time", f"{done.duration_ms.mean() / 1000:.1f} s", border=True)
 
     left, right = st.columns([0.62, 0.38], gap="medium")
     with left, st.container(key="card-dash-queue"):
-        card_title("Needs a person")
-        queue = done[done.decision.isin(["REVIEW", "HOLD"])][["id", "decision", "vendor", "invoice_number", "total",
-                                                               "headline"]]
-        if queue.empty:
+        card_title("Waiting for a person")
+        if waiting.empty:
             empty_state("Nothing waiting for a person.")
         else:
-            _runs_table(queue)
+            _runs_table(waiting[["id", "decision", "vendor", "invoice_number", "total", "headline"]])
+            st.caption("Resolve these on the Work queue tab.")
     with right, st.container(key="card-dash-chart"):
         card_title("Decisions")
         st.altair_chart(_decision_chart(done), width="stretch")
@@ -84,6 +96,7 @@ def render(db: Path) -> None:
             result = json.loads(run_row["result_json"])
             decision_card(result)
             ai_read_panel(result)
+            _resolutions(db, int(pick))
             st.markdown('<div class="itd-section">Stage timeline</div>', unsafe_allow_html=True)
             steps = []
             for s in stages:

@@ -18,14 +18,15 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M2 | Cross-check change, AI layer, Anthropic, picker, cache, cost, limits | done (needs an Anthropic key to confirm 9/9 live) |
 | M3 | Gemini + OpenAI-compatible providers, grouped picker, compare mode | done (live checks need keys) |
 | M4 | Per-visitor workspaces | done (each visitor's runs in `data/workspaces/<id>.db`, id in `?ws=`) |
-| M5 | Work queue | not started |
+| M5 | Work queue | done (03 then 04, approve partial: PO-2026-0150 shows ₹0 remaining) |
 | M6 | Accuracy tab + CLI | not started |
 | M6b | AI email drafts + AI PO suggestions | not started |
 | M7 | GitHub, Actions, Streamlit Cloud | not started |
 | M8 | Polish + README | not started |
 
 ## Next
-- M5: work queue (resolve REVIEW / HOLD items with a reason; partial approvals consume the PO).
+- M6: Accuracy tab and `python -m engine.evaluate --reader <id>` (decision and field accuracy, false approvals,
+  time and cost per reader).
 
 ## Notes
 - Sample 12 (phone photo) gave HOLD with Tesseract 5.4: OCR read the GSTIN's "06" as "OB". GSTIN repair now
@@ -49,6 +50,10 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 
 - Compare mode: `engine/compare.py` (runs, majority highlighting) and `ui/compare.py`. One AI model against the
   rules reader is allowed too, so comparing works with a single key.
+
+- Work queue: `engine/queue.py` + `ui/tabs/queue.py`. One transaction per action; an item can only be closed
+  once, even if a form is submitted twice. Workspaces created before M5 get the new column on open.
+- Tab labels stay fixed (no count in "Work queue"): Streamlit tracks the open tab by its label.
 
 ## Open questions for the owner
 - Which AI keys will be available (Anthropic at minimum)?

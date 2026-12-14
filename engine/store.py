@@ -1,8 +1,9 @@
 """SQLite storage: master data, the AP ledger, and a full audit trail of every run.
 
 ledger  = invoices already approved or paid. Duplicate checks and PO consumption read from here.
-runs    = one row per processed invoice, with the decision.
+runs    = one row per processed invoice, with the decision and its place in the work queue.
 stages  = one row per stage per run, with timings and details (the audit trail the dashboard shows).
+resolutions = what a person decided about a queued run, and why. Nothing is ever deleted.
 
 Every function takes the database file first: each visitor has their own (see workspace.py), so one
 person's test runs never change what the next person sees.
@@ -32,11 +33,20 @@ CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT, finished_at TEXT, duration_ms INTEGER,
   file_name TEXT, file_hash TEXT, decision TEXT, vendor TEXT, invoice_number TEXT, total REAL,
   po_number TEXT, headline TEXT, result_json TEXT, ai_model TEXT, ai_input_mode TEXT, ai_input_tokens INTEGER,
-  ai_output_tokens INTEGER, ai_cost_usd REAL, ai_latency_ms INTEGER);
+  ai_output_tokens INTEGER, ai_cost_usd REAL, ai_latency_ms INTEGER, queue_status TEXT DEFAULT 'none');
 CREATE TABLE IF NOT EXISTS stages (
   run_id INTEGER, idx INTEGER, name TEXT, status TEXT, started_at TEXT, duration_ms INTEGER,
   summary TEXT, detail_json TEXT);
+CREATE TABLE IF NOT EXISTS resolutions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER, action TEXT, reason TEXT, amount REAL, created_at TEXT);
 """
+
+# Ledger statuses that use up a PO's value.
+BILLED_STATUSES = ("Approved", "Approved (partial)", "Paid")
+# Decisions that put a run in the work queue (a REJECT stays until its vendor email is marked sent).
+QUEUED_DECISIONS = ("REVIEW", "HOLD", "REJECT")
+# Columns added after the first release, so workspaces created earlier are upgraded in place.
+ADDED_RUN_COLUMNS = {"queue_status": "TEXT DEFAULT 'none'"}
 
 
 @contextmanager
@@ -64,7 +74,7 @@ def _load_csv(c, table, path):
 def reset(db: Path):
     """Wipe everything and reload master data + seed ledger from CSV. Use before a demo."""
     with conn(db) as c:
-        for t in ("vendors", "purchase_orders", "ledger", "runs", "stages"):
+        for t in ("vendors", "purchase_orders", "ledger", "runs", "stages", "resolutions"):
             c.execute(f"DROP TABLE IF EXISTS {t}")
         c.executescript(SCHEMA)
         _load_csv(c, "vendors", DATA / "vendors.csv")
@@ -72,9 +82,18 @@ def reset(db: Path):
         _load_csv(c, "ledger", DATA / "ledger_seed.csv")
 
 
+def _upgrade(c) -> None:
+    """Add columns introduced since a workspace was created (CREATE TABLE IF NOT EXISTS won't)."""
+    have = {row["name"] for row in c.execute("PRAGMA table_info(runs)")}
+    for column, kind in ADDED_RUN_COLUMNS.items():
+        if column not in have:
+            c.execute(f"ALTER TABLE runs ADD COLUMN {column} {kind}")
+
+
 def ensure(db: Path):
     with conn(db) as c:
         c.executescript(SCHEMA)
+        _upgrade(c)
         empty = c.execute("SELECT COUNT(*) FROM vendors").fetchone()[0] == 0
     if empty:
         reset(db)
@@ -90,20 +109,26 @@ def vendors(db: Path):
 
 
 def purchase_orders(db: Path):
-    return q(db, """SELECT p.*, COALESCE((SELECT SUM(subtotal) FROM ledger l WHERE l.po_number = p.po_number
-                AND l.status IN ('Approved','Paid')), 0) AS invoiced_to_date FROM purchase_orders p""")
+    billed = ",".join(f"'{s}'" for s in BILLED_STATUSES)
+    return q(db, f"""SELECT p.*, COALESCE((SELECT SUM(subtotal) FROM ledger l WHERE l.po_number = p.po_number
+                AND l.status IN ({billed})), 0) AS invoiced_to_date FROM purchase_orders p""")
 
 
 def ledger(db: Path):
     return q(db, "SELECT * FROM ledger ORDER BY id")
 
 
+def insert_ledger_row(c, row: dict, status: str = "Approved"):
+    """Add a ledger row on an open connection (so it can share a transaction with other changes)."""
+    c.execute("""INSERT INTO ledger (vendor_id, invoice_number, invoice_date, po_number, subtotal, tax, total,
+                 status, note, source_run) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+              (row["vendor_id"], row["invoice_number"], row["invoice_date"], row["po_number"], row["subtotal"],
+               row["tax"], row["total"], status, row.get("note", ""), row.get("source_run")))
+
+
 def add_to_ledger(db: Path, row: dict):
     with conn(db) as c:
-        c.execute("""INSERT INTO ledger (vendor_id, invoice_number, invoice_date, po_number, subtotal, tax, total,
-                     status, note, source_run) VALUES (?,?,?,?,?,?,?,?,?,?)""",
-                  (row["vendor_id"], row["invoice_number"], row["invoice_date"], row["po_number"], row["subtotal"],
-                   row["tax"], row["total"], "Approved", row.get("note", ""), row.get("source_run")))
+        insert_ledger_row(c, row)
 
 
 def start_run(db: Path, file_name, file_hash) -> int:
@@ -122,19 +147,21 @@ def log_stage(db: Path, run_id, idx, name, status, started_at, duration_ms, summ
 def finish_run(db: Path, run_id, result: dict, duration_ms: int):
     f = result.get("fields", {})
     ai = result.get("ai") or {}
+    queue_status = "open" if result["decision"] in QUEUED_DECISIONS else "none"
     with conn(db) as c:
         c.execute("""UPDATE runs SET finished_at=?, duration_ms=?, decision=?, vendor=?, invoice_number=?, total=?,
                      po_number=?, headline=?, result_json=?, ai_model=?, ai_input_mode=?, ai_input_tokens=?,
-                     ai_output_tokens=?, ai_cost_usd=?, ai_latency_ms=? WHERE id=?""",
+                     ai_output_tokens=?, ai_cost_usd=?, ai_latency_ms=?, queue_status=? WHERE id=?""",
                   (datetime.now().isoformat(timespec="seconds"), duration_ms, result["decision"],
                    result.get("vendor_name"), f.get("invoice_number"), f.get("total"), result.get("po_matched"),
                    result.get("headline"), json.dumps(result, default=str), ai.get("model_id"), ai.get("input_mode"),
-                   ai.get("input_tokens"), ai.get("output_tokens"), ai.get("cost_usd"), ai.get("latency_ms"), run_id))
+                   ai.get("input_tokens"), ai.get("output_tokens"), ai.get("cost_usd"), ai.get("latency_ms"),
+                   queue_status, run_id))
 
 
 def runs(db: Path):
     return q(db, "SELECT id, started_at, file_name, decision, vendor, invoice_number, total, po_number, headline, "
-             "duration_ms FROM runs ORDER BY id DESC")
+             "duration_ms, queue_status FROM runs ORDER BY id DESC")
 
 
 def run_detail(db: Path, run_id):
@@ -145,3 +172,10 @@ def run_detail(db: Path, run_id):
 
 def runs_with_hash(db: Path, file_hash):
     return q(db, "SELECT id, decision, started_at FROM runs WHERE file_hash=? AND decision IS NOT NULL ORDER BY id", (file_hash,))
+
+
+def resolutions(db: Path, run_id: int | None = None):
+    """What people decided about queued runs (all of them, or one run's), oldest first."""
+    if run_id is None:
+        return q(db, "SELECT * FROM resolutions ORDER BY id")
+    return q(db, "SELECT * FROM resolutions WHERE run_id=? ORDER BY id", (run_id,))

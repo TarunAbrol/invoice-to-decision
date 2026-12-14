@@ -10,12 +10,12 @@ import streamlit as st
 
 from engine.config import INVOICES, Policy
 from engine.pipeline import STAGES, run
-from engine.reader import UnreadableDocument, ocr_available, render_pages
+from engine.reader import UnreadableDocument, ocr_available
 from engine.settings import get_setting
 
 from .. import compare as compare_ui
 from .. import picker
-from ..components import (ai_read_panel, card_title, chip, decision_card, fields_view, pending_steps,
+from ..components import (ai_read_panel, card_title, chip, decision_card, fields_view, first_page_image, pending_steps,
                           stepper_html, steps_from_result)
 
 SAMPLES = {
@@ -33,15 +33,6 @@ SAMPLES = {
     "12_delta_phone_photo.pdf": "Phone photo of a printed invoice",
     "13_granite_missing_number.pdf": "Invoice number missing",
 }
-
-
-@st.cache_data(max_entries=32, show_spinner=False)
-def _preview(pdf_bytes: bytes) -> bytes | None:
-    """First page as a small image for the preview pane."""
-    try:
-        return render_pages(pdf_bytes, dpi=80, max_pages=1)[0]
-    except Exception:
-        return None
 
 
 def _passcode_ok() -> bool:
@@ -94,7 +85,7 @@ def render(db: Path, policy: Policy, pace: float) -> None:
         card_title("Choose an invoice", step=1)
         pdf_bytes, name = _choose_invoice()
         if pdf_bytes:
-            image = _preview(pdf_bytes)
+            image = first_page_image(pdf_bytes)
             if image:
                 st.image(image, caption=name, width="stretch")
             else:

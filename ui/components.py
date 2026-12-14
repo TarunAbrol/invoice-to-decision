@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from engine.ai.catalogue import format_usd
+from engine.reader import render_pages
 from engine.rules import rs
 
 from .theme import DECISION_STYLE, STATE_STYLE, icon
@@ -204,6 +205,15 @@ def fields_view(r: dict) -> None:
     if candidates:
         st.markdown('<div class="itd-section">PO candidates considered</div>', unsafe_allow_html=True)
         st.dataframe(pd.DataFrame(candidates), hide_index=True, width="stretch")
+
+
+@st.cache_data(max_entries=32, show_spinner=False)
+def first_page_image(pdf_bytes: bytes) -> bytes | None:
+    """First page as a small image for previews (None if the file can't be rendered)."""
+    try:
+        return render_pages(pdf_bytes, dpi=80, max_pages=1)[0]
+    except Exception:
+        return None
 
 
 def empty_state(text: str) -> None:
