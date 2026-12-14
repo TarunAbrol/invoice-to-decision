@@ -146,3 +146,29 @@ def test_shipped_catalogue_loads_every_block_and_every_usable_entry_is_checked()
 def test_shipped_catalogue_passes_nested_request_params_through():
     spec = next(s for s in catalogue.load_catalogue() if s.id == "openrouter-gpt")
     assert spec.request_params == {"extra_body": {"provider": {"require_parameters": True}}}
+
+
+FREE_OPENROUTER = {   # id -> (OpenRouter model, structured output it supports, checked on openrouter.ai 2026-12-14)
+    "openrouter-muse-ember": ("meta/muse-ember-1.1:free", "json_schema"),
+    "openrouter-free": ("nvidia/nemotron-3.5-super-vl:free", "json_schema"),
+    "openrouter-gemma-31b": ("google/gemma-4-31b-it:free", "json_object"),
+    "openrouter-gemma-26b": ("google/gemma-4-26b-a4b-it:free", "json_object"),
+}
+
+
+def test_an_openrouter_key_unlocks_only_the_four_free_models(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    unlocked = [m for m in catalogue.available_models() if m.api_key_env == "OPENROUTER_API_KEY"]
+    assert [m.id for m in unlocked] == list(FREE_OPENROUTER)       # best first; the paid GPT route stays off
+    for spec in unlocked:
+        assert spec.family == "Free models" and spec.free_tier
+        assert spec.input_price_per_mtok == 0 and spec.output_price_per_mtok == 0
+        assert spec.image_input and not spec.pdf_input              # scans go in as page images
+
+
+def test_free_models_ask_for_the_strictest_json_they_support_and_refuse_endpoints_that_ignore_it():
+    specs = {m.id: m for m in catalogue.load_catalogue()}
+    for model_id, (model, structured_output) in FREE_OPENROUTER.items():
+        spec = specs[model_id]
+        assert (spec.model, spec.structured_output) == (model, structured_output)
+        assert spec.request_params == {"extra_body": {"provider": {"require_parameters": True}}}

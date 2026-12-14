@@ -25,8 +25,11 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M8 | Polish + README | done (How it works tab, dashboard KPIs, DEMO_TODAY, README, phone layout, screenshot) |
 
 ## Next
-- Owner: add the secrets on Streamlit Cloud (Manage app → Settings → Secrets; no redeploy needed), at least
-  `DEMO_TODAY = "2026-12-12"` and any AI keys.
+- Owner (done 2026-12-14): `OPENROUTER_API_KEY`, `DEMO_TODAY`, `AI_DAILY_LIMIT = "40"` and `SHOW_UNTESTED = "true"`
+  are set in Streamlit Secrets.
+- Owner: on the live Accuracy tab, test the four free models (at most two a day: each test uses about 18 of the
+  account's 50 free requests). Then set `passed_eval` for each that scores 9/9 core and 0 false approvals, set
+  `AI_DEFAULT_MODEL` to the best one, and remove `SHOW_UNTESTED`.
 - With keys: evaluate each AI model on the Accuracy tab, set `passed_eval` for those that pass, and add their
   rows to the README accuracy table.
 
@@ -84,6 +87,13 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
   email fact check also catches figures written as bare digits. Remembered OCR scans stay under 64 MB.
 - Claude: `max_tokens` is 16000 because Haiku 5.5 and Sonnet 5.5 think by default and thinking counts against
   it; a reply cut off at the limit, or declined, is a read error instead of a wasted repair round.
+
+- Free models (OpenRouter, checked on openrouter.ai 2026-12-14): Muse Ember 1.1 and Nemotron 3.5 Super VL use
+  JSON Schema; Gemma 4 31B and 26B A4B use JSON mode (schema in the prompt). All route only to endpoints that
+  honour the format (`require_parameters`). The paid "GPT-6 Luna via OpenRouter" entry is switched off so the
+  OpenRouter key only unlocks free models. Free use is one shared limit per OpenRouter account: 20 requests a
+  minute, 50 a day (1,000 once $10 of credit has ever been bought); `AI_DAILY_LIMIT = "40"` keeps the app under it.
+  Nemotron's host trains on inputs; Muse Ember's and Gemma's hosts keep logs.
 
 ## Deploy steps for the owner (Streamlit Community Cloud)
 Done: the app is live at https://goodinvoice.streamlit.app (deployed without Advanced settings; it runs fine on

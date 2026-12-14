@@ -125,6 +125,28 @@ source = "https://openrouter.ai/openai/gpt-6-luna"
 notes = "One OpenRouter key reaches models from many providers; useful when you don't want a separate account per provider."
 # Route only to endpoints that honour the JSON schema, instead of ones that would silently ignore it.
 request_params = { extra_body = { provider = { require_parameters = true } } }
+enabled = false                     # paid; off so an OpenRouter key only unlocks the free models
+verified = true
+passed_eval = ""
+
+[[model]]
+id = "openrouter-muse-ember"
+label = "Muse Ember 1.1 (free, via OpenRouter)"
+family = "Free models"
+provider = "openai_compatible"
+base_url = "https://openrouter.ai/api/v1"
+model = "meta/muse-ember-1.1:free"
+api_key_env = "OPENROUTER_API_KEY"
+pdf_input = false
+image_input = true
+input_price_per_mtok = 0.0
+output_price_per_mtok = 0.0
+prices_checked = "2026-12-14"
+source = "https://openrouter.ai/meta/muse-ember-1.1:free"
+notes = "Reads images and documents; JSON Schema output. Two hosts (Google Vertex, Meta) keep logs but don't train. Free (:free) models share one limit per OpenRouter account: 20 requests a minute, 50 a day (1,000 a day once $10 of credit has ever been bought)."
+# Route only to endpoints that honour the JSON format, instead of ones that would silently ignore it.
+request_params = { extra_body = { provider = { require_parameters = true } } }
+free_tier = true
 enabled = true
 verified = true
 passed_eval = ""
@@ -139,12 +161,59 @@ model = "nvidia/nemotron-3.5-super-vl:free"
 api_key_env = "OPENROUTER_API_KEY"
 pdf_input = false
 image_input = true
-structured_output = "json_object"   # free endpoints vary in JSON Schema support; the schema goes in the prompt
 input_price_per_mtok = 0.0
 output_price_per_mtok = 0.0
 prices_checked = "2026-12-14"
 source = "https://openrouter.ai/nvidia/nemotron-3.5-super-vl:free"
-notes = "Free (:free) models are rate-limited per account per day; free models come and go, so re-check the id."
+notes = "Reads images; JSON Schema output. Its host (NVIDIA) trains on what it receives: use sample or test invoices. Free (:free) models share one limit per OpenRouter account: 20 requests a minute, 50 a day (1,000 a day once $10 of credit has ever been bought)."
+# Route only to endpoints that honour the JSON format, instead of ones that would silently ignore it.
+request_params = { extra_body = { provider = { require_parameters = true } } }
+free_tier = true
+enabled = true
+verified = true
+passed_eval = ""
+
+[[model]]
+id = "openrouter-gemma-31b"
+label = "Gemma 4 31B (free, via OpenRouter)"
+family = "Free models"
+provider = "openai_compatible"
+base_url = "https://openrouter.ai/api/v1"
+model = "google/gemma-4-31b-it:free"
+api_key_env = "OPENROUTER_API_KEY"
+pdf_input = false
+image_input = true
+structured_output = "json_object"   # JSON mode only, no JSON Schema: the schema goes in the prompt
+input_price_per_mtok = 0.0
+output_price_per_mtok = 0.0
+prices_checked = "2026-12-14"
+source = "https://openrouter.ai/google/gemma-4-31b-it:free"
+notes = "Reads images; JSON mode only. Its host (Google AI Studio) keeps logs. Free (:free) models share one limit per OpenRouter account: 20 requests a minute, 50 a day (1,000 a day once $10 of credit has ever been bought)."
+# Route only to endpoints that honour the JSON format, instead of ones that would silently ignore it.
+request_params = { extra_body = { provider = { require_parameters = true } } }
+free_tier = true
+enabled = true
+verified = true
+passed_eval = ""
+
+[[model]]
+id = "openrouter-gemma-26b"
+label = "Gemma 4 26B A4B (free, via OpenRouter)"
+family = "Free models"
+provider = "openai_compatible"
+base_url = "https://openrouter.ai/api/v1"
+model = "google/gemma-4-26b-a4b-it:free"
+api_key_env = "OPENROUTER_API_KEY"
+pdf_input = false
+image_input = true
+structured_output = "json_object"   # JSON mode only, no JSON Schema: the schema goes in the prompt
+input_price_per_mtok = 0.0
+output_price_per_mtok = 0.0
+prices_checked = "2026-12-14"
+source = "https://openrouter.ai/google/gemma-4-26b-a4b-it:free"
+notes = "Smaller, faster sibling of Gemma 4 31B. Reads images; JSON mode only. Its host (Google AI Studio) keeps logs. Free (:free) models share one limit per OpenRouter account: 20 requests a minute, 50 a day (1,000 a day once $10 of credit has ever been bought)."
+# Route only to endpoints that honour the JSON format, instead of ones that would silently ignore it.
+request_params = { extra_body = { provider = { require_parameters = true } } }
 free_tier = true
 enabled = true
 verified = true
