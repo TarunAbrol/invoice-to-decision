@@ -12,7 +12,7 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 ## Milestones
 | # | Milestone | Status |
 |---|-----------|--------|
-| M0 | Setup | in progress |
+| M0 | Setup | done (baseline ALL AS EXPECTED; repo on GitHub) |
 | M1 | Tests 1â€“6 | not started |
 | M2 | Cross-check change, AI layer, Anthropic, picker, cache, cost, limits | not started |
 | M3 | Gemini + OpenAI-compatible providers, grouped picker, compare mode | not started |
@@ -24,7 +24,12 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M8 | Polish + README | not started |
 
 ## Next
-- Finish M0: baseline `run_all.py`, first commit, push.
+- M2: cross-check change (SPEC §3), then the AI provider layer (§4).
+
+## Notes
+- Sample 12 (phone photo) gave HOLD with Tesseract 5.4: OCR read the GSTIN's "06" as "OB". GSTIN repair now
+  tries alternative readings and keeps the one the checksum confirms, so it is REVIEW as the fixtures expect.
+- `pipeline.run(..., fields_override=...)` injects known fields (tests and evaluation only).
 
 ## Open questions for the owner
 - Which AI keys will be available (Anthropic at minimum)?

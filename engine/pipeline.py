@@ -7,6 +7,7 @@ stage starts and finishes, which is what drives the live run view in the app.
 """
 from __future__ import annotations
 
+import copy
 import time
 from datetime import date, datetime, timedelta
 
@@ -27,7 +28,10 @@ def _stage_status(checks):
     return "warn" if any(c["outcome"] == "warn" for c in checks) else "ok"
 
 
-def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, on_stage=None, today: date | None = None) -> dict:
+def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, on_stage=None, today: date | None = None,
+        fields_override: dict | None = None) -> dict:
+    """Process one invoice. fields_override is a test/evaluation hook: use these fields instead of reading
+    the document (every check and the decision run exactly as normal)."""
     policy = policy or Policy()
     store.ensure()
     emit = on_stage or (lambda e: None)
@@ -62,7 +66,9 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, on_stage
         how = {"text-layer": "Read the PDF's text layer (exact)", "ocr": "No text layer: scanned image, read with OCR",
                "none": "Could not read any text"}[rd.method]
         checks = []
-        if rd.method == "none" and policy.use_llm and rd.images:
+        if fields_override is not None:
+            how = f"{how}; fields supplied directly instead of reading"
+        elif rd.method == "none" and policy.use_llm and rd.images:
             how = "No text layer and no OCR available: the LLM will read the page image directly"
         elif rd.method == "none":
             checks.append(rules.chk("read", "Readable", "fail", "No text found and no LLM to read the image. "
@@ -73,7 +79,11 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, on_stage
     stage(0, s_read)
 
     # 2. extract
-    fields, meta = extract(rd.text, rd.images, policy.use_llm, policy.llm_model)
+    if fields_override is not None:
+        fields = copy.deepcopy(fields_override)
+        meta = {"reader": "injected", "disagreements": [], "llm_error": None}
+    else:
+        fields, meta = extract(rd.text, rd.images, policy.use_llm, policy.llm_model)
     result["fields"] = fields
 
     def s_extract():
