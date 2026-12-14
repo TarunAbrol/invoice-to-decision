@@ -12,12 +12,28 @@ import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import rules, store
+from . import rules, settings, store
 from .config import Policy
 from .extract import CrossCheck, extract
 from .reader import read_pdf
 
 PRIORITY = {"HOLD": 4, "REJECT": 3, "REVIEW": 2, "APPROVE": 1}
+
+# Read confidence starts at 1.0 and is multiplied by each factor that applies (the How it works tab shows these).
+OCR_FACTOR = 0.9              # read by OCR or from a page image, not an exact text layer
+GSTIN_REPAIRED_FACTOR = 0.95  # the GSTIN only passed its checksum after fixing likely OCR misreads
+PO_INFERRED_FACTOR = 0.9      # no PO printed: inferred from amount and items
+DISAGREE_FACTOR = 0.6         # the AI and rules readers disagree (and a person must look)
+UNCONFIRMED_FACTOR = 0.9      # the rules reader could not confirm a field the AI read
+MIN_CONFIDENCE = 0.7          # below this, an APPROVE goes to a person instead
+HIGH_CONFIDENCE, MEDIUM_CONFIDENCE = 0.9, 0.75
+CONFIDENCE_FACTORS = [
+    ("Read by OCR or from a page image, not a text layer", OCR_FACTOR),
+    ("Vendor GSTIN valid only after fixing OCR misreads", GSTIN_REPAIRED_FACTOR),
+    ("No PO printed: PO inferred from amount and items", PO_INFERRED_FACTOR),
+    ("AI and rules readers disagree (also sent to a person)", DISAGREE_FACTOR),
+    ("Rules reader could not confirm a field the AI read", UNCONFIRMED_FACTOR),
+]
 STAGES = ["Read document", "Extract fields", "Validate invoice", "Verify vendor & bank",
           "Check duplicates", "Match purchase order", "Decide"]
 
@@ -35,10 +51,10 @@ def consensus_check(cross: CrossCheck) -> tuple[dict | None, float]:
         return None, 1.0
     if cross.disagreements:
         return rules.chk("consensus", "Readers agree", "fail", "AI and rules readers disagree on: "
-                         + "; ".join(cross.disagreements) + ". A person should confirm.", "REVIEW"), 0.6
+                         + "; ".join(cross.disagreements) + ". A person should confirm.", "REVIEW"), DISAGREE_FACTOR
     if cross.unconfirmed:
         return rules.chk("consensus", "Readers agree", "info",
-                         f"Rules reader could not confirm: {', '.join(cross.unconfirmed)}."), 0.9
+                         f"Rules reader could not confirm: {', '.join(cross.unconfirmed)}."), UNCONFIRMED_FACTOR
     return rules.chk("consensus", "Readers agree", "pass", "AI and rules readers agree on number, PO and amounts."), 1.0
 
 
@@ -52,6 +68,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
     (every check and the decision run exactly as normal).
     """
     policy = policy or Policy()
+    today = today or settings.demo_today()   # None: the real date
     store.ensure(db)
     emit = on_stage or (lambda e: None)
     t_run = time.perf_counter()
@@ -169,16 +186,17 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
         # confidence in what we read
         conf = 1.0
         if rd.method != "text-layer":  # OCR or image-only reads are less certain than a text layer
-            conf *= 0.9
+            conf *= OCR_FACTOR
         if fields.get("vendor_gstin_repaired"):
-            conf *= 0.95
+            conf *= GSTIN_REPAIRED_FACTOR
         if (po_box.get("info") or {}).get("method") == "inferred":
-            conf *= 0.9
-        conf *= read_box["consensus_factor"]  # 0.6 if the readers disagree, 0.9 if a field is unconfirmed
-        if decision == "APPROVE" and conf < 0.7:
+            conf *= PO_INFERRED_FACTOR
+        conf *= read_box["consensus_factor"]  # DISAGREE_FACTOR or UNCONFIRMED_FACTOR when the readers differ
+        if decision == "APPROVE" and conf < MIN_CONFIDENCE:
             decision = "REVIEW"
-            acts.append(rules.chk("conf", "Read confidence", "warn", f"Confidence {conf:.0%} is below 70%.", "REVIEW"))
-        level = "High" if conf >= 0.9 else "Medium" if conf >= 0.75 else "Low"
+            acts.append(rules.chk("conf", "Read confidence", "warn",
+                                  f"Confidence {conf:.0%} is below {MIN_CONFIDENCE:.0%}.", "REVIEW"))
+        level = "High" if conf >= HIGH_CONFIDENCE else "Medium" if conf >= MEDIUM_CONFIDENCE else "Low"
 
         reasons = [c["message"] for c in acts if c["action"] == decision] or \
                   [c["message"] for c in result["checks"] if c["outcome"] == "info"]

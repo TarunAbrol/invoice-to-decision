@@ -1,14 +1,100 @@
 # Invoice to Decision
 
-An accounts-payable process that takes a vendor invoice PDF and returns a reasoned decision (**Approve**, **Needs review**, **Hold** or **Reject**), with every stage visible in a live run view, a dashboard of all runs, and a full audit trail.
+**Vendor invoice PDF in, reasoned accounts-payable decision out.** A clerk uploads an invoice; the app reads it,
+checks it against the vendor master, the purchase orders and the payment ledger, and returns **Approve**,
+**Needs review**, **Reject** or **Hold**, with the reasons, the next action and, when the vendor has to fix
+something, the email to send. An AI model of your choice reads the invoice; the rules make every decision.
+Invoices that need a person wait in a work queue, every action is logged, and an Accuracy tab measures how well
+each reader does.
 
+**Live demo:** https://invoice-to-decision.streamlit.app
+
+![The Process invoice tab: a sample invoice, the live run of the seven stages and the decision](docs/process.png)
+
+## The seven stages
 
 ```
 PDF ─► Read ─► Extract ─► Validate ─► Vendor & bank ─► Duplicates ─► Match PO ─► Decide
-       text     rules +     maths,      master data,     AP ledger     explicit or    reasons,
-       or OCR   LLM, cross- GST, GSTIN, approval,                      inferred PO,   next action,
-                checked     dates       bank details                   PO balance     vendor email
+       text     AI reader  maths,      master data,     AP ledger     printed or     reasons,
+       or OCR   + rules    GST, GSTIN, approval,                      inferred PO,   next action,
+                reader     dates       bank details                   PO balance     vendor email
 ```
+
+Every check returns an outcome and, if it matters, an action. The strictest action wins:
+**Hold** (fraud risk) > **Reject** (the vendor must fix it) > **Review** (a person decides) > **Approve**.
+
+| Stage | Checks | If a check fails |
+|---|---|---|
+| Read | Text layer, or OCR / page image for scans | Review if nothing is readable |
+| Extract | Rules reader always; AI reader when one is chosen. The two are cross-checked | Review if they disagree |
+| Validate | Required fields; GSTIN format and checksum (with OCR repair); billed to our GSTIN; lines sum; GST = 18%; subtotal + GST = total; CGST+SGST vs IGST by state; invoice date | Reject for vendor errors on a clean PDF; Review if the read was OCR or the readers disagreed |
+| Vendor & bank | Vendor found by GSTIN; approved; bank account and IFSC match the master | Review (unknown or unapproved); **Hold** (GSTIN or bank mismatch) |
+| Duplicates | Same vendor and same number however it is written (APX/42 = APX-0042); or same amount within 7 days | Reject (exact); Review (possible) |
+| Purchase order | Printed PO, or one inferred from amount and items with a clear margin; PO open; billing stays within the PO value plus tolerance (the lower of 1% or Rs 1,000) | Review, with options for over-billing |
+| Decide | Strictest action; read confidence (OCR, repaired GSTIN, inferred PO, reader disagreement); an approval needs at least 70% | |
+
+The **How it works** tab in the app shows the same rules, the confidence factors and the decision order.
+
+Invoices that need a person go to the **Work queue**, where each action (release, approve part of it, mark the
+vendor email sent, and so on) needs a written reason and is kept in the run's audit trail. The **Dashboard**
+totals the workspace: invoices processed, the share auto-approved, value approved, value blocked by a hold,
+duplicates prevented, AI spend and an estimate of hours saved (auto-approvals × 6 minutes, an assumption you
+can change in the sidebar).
+
+## AI design: the AI reads; the rules decide
+
+- **Any model can be plugged in.** Claude, Gemini, OpenAI, DeepSeek, free models through OpenRouter, or a
+  local model through Ollama. Visitors pick the reader in the app, and compare mode runs up to three models
+  on the same invoice side by side.
+- **Adding a model is one block in [`config/models.toml`](config/models.toml)**: its id, provider, prices and
+  whether it takes PDFs or images. A model appears for visitors once its key is set and it has passed the
+  accuracy check (9/9 familiar invoices, no false approvals); its `passed_eval` date records that.
+- **Every AI output is checked.** The reply must match a strict JSON schema; an invalid reply gets one chance
+  to correct itself. The fields are then cross-checked with the rules reader: if they disagree on the invoice
+  number, PO or amounts, a person decides. If the model is unavailable, out of quota or wrong twice, the rules
+  reader is used and the run says why. A run never fails because of the AI.
+- **The AI never decides.** It can also draft an email to the vendor (shown only if every amount and number
+  in it comes from the invoice) and suggest a PO for a person to accept (checked by the same PO and amount
+  rules before it is shown, and again before anything is approved).
+
+## The sample invoices
+
+Thirteen labelled invoices: nine familiar ones the rules were written for, and four unseen ones they weren't.
+
+| # | What it tests | Expected |
+|---|---|---|
+| 01 | Clean PDF, printed PO, exact amount | Approve |
+| 02 | Services layout, IGST, PO printed as `PO/2026/0155` | Approve |
+| 03 | Part-bill on a PO that is already 60% billed | Approve (Rs 40,000 left on the PO) |
+| 04 | The next part-bill overshoots the PO | Needs review, with approve-partial in the work queue |
+| 05 | Scan of an invoice already paid, numbered `APX/42` instead of `APX-0042` | Reject (duplicate) |
+| 06 | Scan, OCR misreads the GSTIN, no PO printed, two open POs | Approve (PO inferred, lower confidence) |
+| 07 | Bank account differs from the vendor master; the invoice announces "new bank details" | Hold (call the vendor on the number on file) |
+| 08 | GST is Rs 23,600; 18% of Rs 1,20,000 is Rs 21,600 | Reject (vendor email drafted) |
+| 09 | GST included in one total | Approve (tax back-calculated) |
+| 10 | Unseen layout with labels the rules reader doesn't know | Approve with an AI reader; Needs review with rules alone |
+| 11 | One bundled line and no PO number | Approve with an AI reader (PO inferred); Needs review with rules alone |
+| 12 | Phone photo of a printed invoice | Approve with an AI reader; Needs review with rules alone |
+| 13 | No invoice number printed | Needs review with every reader (a reader that invents a number fails) |
+
+Before a demo, press **Reset demo data** in the sidebar. Approvals post to the ledger, so run order matters for
+03 and 04, and re-running an approved invoice is correctly caught as a duplicate.
+
+## Accuracy
+
+Measured on the 13 samples with `python -m engine.evaluate` (the Accuracy tab shows the same table, a confusion
+matrix and per-field results):
+
+| Reader | Familiar (01-09) | Unseen (10-13) | Total | False approvals | Field accuracy | Median time | Cost per invoice |
+|---|---|---|---|---|---|---|---|
+| Rules + OCR, no AI | 9/9 | 1/4 | 10/13 | 0 | 92% | 0.15 s | free |
+
+Rules alone handle every familiar invoice and send the unfamiliar ones to a person, never approving one they
+can't read. AI readers are scored the same way once their keys are set (`--reader claude-haiku`, or any id
+from `config/models.toml`), and their results are added to the Accuracy tab's comparison. With an AI reader the
+target is 13/13 with no false approvals. One note: where Tesseract misreads sample 12's photo (version 5.4 does),
+the cross-check sees a disagreement and sends it to a person, so even a perfect AI reader scores 12/13 there.
+That is the safe outcome.
 
 ## Run it locally
 
@@ -19,85 +105,60 @@ pip install -r requirements.txt
 streamlit run app.py                 # opens http://localhost:8501
 ```
 
-Optional, but recommended:
+- **OCR for scanned PDFs:** install Tesseract (`brew install tesseract`, `sudo apt install tesseract-ocr`, or
+  the UB Mannheim build on Windows). Without it, scans are read by the AI reader, or go to a person.
+- **AI readers:** set the keys you have as environment variables or in `.streamlit/secrets.toml` (never
+  committed): `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`.
+  Optional: `AI_DEFAULT_MODEL` (e.g. `claude-haiku`), `AI_DAILY_LIMIT` (fresh AI calls per day, default 200),
+  `UPLOAD_PASSCODE` (protects uploads; the samples never need it), `DEMO_TODAY` (an ISO date that pins "today"
+  so the samples never age out of the 180-day date check), `SHOW_UNTESTED = "true"` (also list models that
+  haven't passed the accuracy check yet, under "Experimental").
 
-- **LLM reader.** Set `ANTHROPIC_API_KEY` (and optionally `ANTHROPIC_MODEL`, default `claude-sonnet-5-5`). Without a key the app runs on the rules reader alone.
-  - macOS/Linux: `export ANTHROPIC_API_KEY=...`
-  - Windows PowerShell: `$env:ANTHROPIC_API_KEY="..."`
-- **OCR for scanned PDFs.** Install Tesseract.
-  - macOS: `brew install tesseract`
-  - Ubuntu: `sudo apt install tesseract-ocr`
-  - Windows: install the UB Mannheim build and add it to PATH.
-  - Without Tesseract, scanned invoices still work when the LLM reader is on, because the model reads the page image.
-
-Check the engine from the command line (fresh database, all 13 demo invoices, expected decisions):
+Tests and checks (no keys and no network needed):
 
 ```bash
-python run_all.py
+pip install -r requirements-dev.txt
+python -m pytest                                  # the test suite, also run by GitHub Actions on every push
+python run_all.py                                 # every sample's decision against the expected one
+python -m engine.evaluate --reader none           # the accuracy table for the rules reader
+python -m engine.evaluate --reader claude-haiku --assist   # an AI reader, plus its email drafts and PO suggestions
 ```
 
-Measure a reader's accuracy on the 13 labelled samples (decisions, false approvals, 15 fields, time and cost);
-the same numbers appear on the Accuracy tab:
+## Deploy (Streamlit Community Cloud)
 
-```bash
-python -m engine.evaluate --reader none           # rules + OCR only
-python -m engine.evaluate --reader claude-haiku   # any model id from config/models.toml whose key is set
-```
+1. At share.streamlit.io, sign in with GitHub and choose **Create app**: this repo, branch `main`, main file
+   `app.py`.
+2. Under **Advanced settings**, choose **Python 3.12** and paste the secrets in TOML form, e.g.
+   `ANTHROPIC_API_KEY = "..."`, `AI_DEFAULT_MODEL = "claude-haiku"`, `DEMO_TODAY = "2026-12-12"`.
+3. `packages.txt` installs Tesseract on the server. Every push to `main` redeploys.
 
-## Put it online (Streamlit Community Cloud, free)
-
-1. Push this folder to a public GitHub repo.
-2. On share.streamlit.io, choose **New app**, pick the repo, and set the main file to `app.py`.
-3. Under **Advanced settings → Secrets**, add `ANTHROPIC_API_KEY = "..."`.
-4. `packages.txt` installs Tesseract on the server automatically.
-
-## Demo invoices
-
-| # | File | What it tests | Expected |
-|---|------|---------------|----------|
-| 01 | apex_clean_po_match | Clean PDF, explicit PO, exact amount | Approve |
-| 02 | cobalt_services_multiline | Services layout, IGST, PO printed as `PO/2026/0155` | Approve |
-| 03 | brightline_partial_bill | Part-bill on a PO that is already 60% billed | Approve (Rs 40,000 left) |
-| 04 | brightline_over_billing | Next part-bill overshoots the PO | Needs review (3 options offered) |
-| 05 | apex_scanned_duplicate | Scanned re-send of a paid invoice, number written `APX/42` vs `APX-0042` | Reject (duplicate) |
-| 06 | delta_scanned_no_po | Scanned, OCR misreads GSTIN, no PO, two open POs | Approve (PO inferred, medium confidence) |
-| 07 | evergreen_bank_changed | Bank account differs from vendor master; invoice announces "new bank details" | Hold (fraud check) |
-| 08 | cobalt_tax_error | GST is Rs 23,600; 18% of Rs 1,20,000 is Rs 21,600 | Reject (vendor email drafted) |
-| 09 | granite_tax_inclusive | GST hidden inside one inclusive total | Approve (tax back-calculated) |
-
-Before a demo, press **Reset demo data** in the sidebar. Approvals post to the ledger, so re-running an approved invoice is correctly caught as a duplicate, and run order matters for invoices 03 and 04.
-
-To regenerate the PDFs: `python tools/make_invoices.py` (needs reportlab and poppler).
-
-## How decisions are made
-
-Every check returns an outcome and, if it matters, an action. The strictest action wins:
-**Hold** (fraud risk) > **Reject** (vendor must fix) > **Review** (a person decides) > **Approve**.
-
-| Stage | Checks | Action on failure |
-|---|---|---|
-| Read | Text layer, or OCR / page image for scans | Review if nothing readable |
-| Extract | Rules reader always; LLM reader when a key is set. Disagreements are flagged | Review |
-| Validate | Required fields; GSTIN format and checksum (with OCR repair); billed to our GSTIN; lines sum; GST = 18%; subtotal + GST = total; CGST+SGST vs IGST by state; invoice date | Reject for vendor errors on a clean PDF; Review if the read was OCR or the readers disagreed |
-| Vendor & bank | Vendor found by GSTIN; approved; bank account and IFSC match master | Review (unknown or unapproved); **Hold** (GSTIN or bank mismatch) |
-| Duplicates | Same vendor and same normalised number in the ledger; or same amount within 7 days | Reject (exact); Review (possible) |
-| Purchase order | Explicit PO (normalised), or inferred from amount (60%) and item overlap (40%) with a minimum score and margin; PO open; cumulative billing within tolerance (lower of 1% or Rs 1,000) | Review |
-| Decide | Strictest action; confidence (OCR, repaired GSTIN, inferred PO, reader disagreement); approve only if confidence is at least 70% | — |
-
-All thresholds are in `engine/config.py`, and the most important ones are also sliders in the sidebar.
+Each visitor gets a private workspace (the `?ws=` link), so people sharing the demo don't see each other's runs.
+The server's disk is temporary: workspaces reset on a restart and reseed from `data/*.csv`.
 
 ## Layout
 
 ```
-app.py                 Streamlit UI: live run view, dashboard, master data
-run_all.py             command-line regression over the demo invoices
-engine/reader.py       text layer or OCR; renders scanned pages
-engine/extract.py      rules reader, LLM reader (Claude tool use), cross-check
-engine/gst.py          GSTIN checksum and OCR repair
-engine/rules.py        all checks
-engine/pipeline.py     stages, decision, explanation, ledger posting
-engine/store.py        SQLite: vendors, POs, ledger, runs, stage audit log
-data/*.csv             vendor master, purchase orders, seed ledger
-invoices/*.pdf         demo invoices
-tools/make_invoices.py generator for the demo invoices
+app.py                    the Streamlit app: header, sidebar and tabs
+ui/                       tabs (process, work queue, dashboard, accuracy, master data, how it works), picker, styles
+engine/pipeline.py        the seven stages, the decision, confidence and explanations
+engine/rules.py           every check
+engine/reader.py          text layer or OCR; renders scanned pages
+engine/extract.py         rules reader, AI reader and the cross-check
+engine/ai/                provider-agnostic AI layer: catalogue, providers, cache, daily limits, helpers
+engine/queue.py           work-queue actions
+engine/evaluate.py        accuracy evaluation on the labelled samples
+engine/store.py           SQLite: vendors, POs, ledger, runs, stage audit log, queue actions
+config/models.toml        the AI model catalogue
+data/*.csv                vendor master, purchase orders, seed ledger
+invoices/, fixtures/      sample invoices, their printed values and expected decisions
+tests/                    pytest suite
 ```
+
+## Limitations and next steps
+
+- **Email inbox intake:** read invoices from an AP mailbox instead of uploads.
+- **ERP posting:** post approved invoices to the ERP instead of the demo ledger.
+- **3-way match:** check goods receipts as well as the PO before paying.
+- **Vendor portal for bank changes:** let vendors request bank-detail changes through a verified process, so a
+  changed account on an invoice is never the only signal.
+- Demo with fictional companies and invoices. Don't upload confidential documents.

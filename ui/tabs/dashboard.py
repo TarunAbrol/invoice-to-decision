@@ -8,7 +8,8 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from engine import queue, store
+from engine import kpis, queue, store
+from engine.ai.catalogue import format_usd
 
 from ..components import ai_read_panel, card_title, decision_card, empty_state, inr, stepper_html
 from ..theme import DECISION_COLORS, DECISION_ORDER, DECISION_STYLE
@@ -50,7 +51,36 @@ def _resolutions(db: Path, run_id: int) -> None:
         "Amount (₹)": st.column_config.NumberColumn(format="localized")})
 
 
-def render(db: Path) -> None:
+def _time_saved(hours: float) -> str:
+    """Under an hour in minutes (6 min), otherwise in hours (1.5 h)."""
+    return f"{hours * 60:.0f} min" if hours < 1 else f"{hours:.1f} h"
+
+
+def _kpi_cards(k: dict, minutes_per_invoice: float) -> None:
+    """Two rows of four: volume and time first, then rupee values and AI cost."""
+    pct = "—" if k["auto_approved_pct"] is None else f"{k['auto_approved_pct']:.0%}"
+    top = st.columns(4)
+    top[0].metric("Invoices processed", k["processed"], border=True)
+    top[1].metric("Auto-approved", pct, border=True,
+                  help=f"{k['auto_approved']} of {k['processed']} invoices approved by the rules with no person "
+                       f"involved.")
+    top[2].metric("Open in work queue", k["open_in_queue"], border=True,
+                  help="Held, review and reject decisions still waiting for a person.")
+    top[3].metric("Hours saved", _time_saved(k["hours_saved"]), border=True,
+                  help=f"Estimate: {k['auto_approved']} auto-approved invoices × {minutes_per_invoice:g} minutes a "
+                       f"person would spend on each. The minutes are an assumption; change them in the sidebar.")
+    bottom = st.columns(4)
+    bottom[0].metric("Value approved", inr(k["approved_value"]), border=True,
+                     help="Approved by the rules, plus what people approved in the work queue.")
+    bottom[1].metric("Blocked by HOLD", inr(k["blocked_by_hold"]), border=True,
+                     help="Invoices on hold for a fraud signal and not released.")
+    bottom[2].metric("Duplicates prevented", inr(k["duplicates_prevented"]), border=True,
+                     help="Invoices rejected because they were already in the AP ledger.")
+    bottom[3].metric("AI spend", format_usd(k["ai_spend_usd"]), border=True,
+                     help="What the AI reads in this workspace cost. Cached re-reads are free.")
+
+
+def render(db: Path, minutes_per_invoice: float = kpis.MINUTES_PER_INVOICE) -> None:
     runs = pd.DataFrame(store.runs(db))
     done = runs[runs["decision"].notna()] if not runs.empty else runs
     if done.empty:
@@ -58,15 +88,8 @@ def render(db: Path) -> None:
             empty_state("No runs yet. Process an invoice on the first tab and it will appear here.")
         return
 
-    approved = done[done.decision == "APPROVE"]
-    cols = st.columns(5)
-    cols[0].metric("Invoices processed", len(done), border=True)
-    cols[1].metric("Auto-approved", f"{len(approved) / len(done):.0%}", f"{len(approved)} invoices", border=True,
-                   delta_color="off")
+    _kpi_cards(kpis.workspace_kpis(db, minutes_per_invoice), minutes_per_invoice)
     waiting = done[done.queue_status == "open"]
-    cols[2].metric("Open in work queue", len(waiting), border=True)
-    cols[3].metric("Value approved", inr(approved.total.sum()), border=True)
-    cols[4].metric("Avg processing time", f"{done.duration_ms.mean() / 1000:.1f} s", border=True)
 
     left, right = st.columns([0.62, 0.38], gap="medium")
     with left, st.container(key="card-dash-queue"):

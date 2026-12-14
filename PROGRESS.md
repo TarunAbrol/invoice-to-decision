@@ -22,11 +22,12 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M6 | Accuracy tab + CLI | done (rules reader: 10/13, 0 false approvals, 92% fields) |
 | M6b | AI email drafts + AI PO suggestions | done (fact check, rules-checked suggestions, Accept suggestion) |
 | M7 | GitHub, Actions, Streamlit Cloud | done on our side (Actions runs pytest + run_all on every push); deploy is the owner's sign-in |
-| M8 | Polish + README | not started |
+| M8 | Polish + README | done (How it works tab, dashboard KPIs, DEMO_TODAY, README, phone layout, screenshot) |
 
 ## Next
-- M8: How it works tab, dashboard KPIs, DEMO_TODAY, README, phone-width check, screenshot.
 - Owner: deploy on Streamlit Community Cloud (steps below), then check the live app.
+- With keys: evaluate each AI model on the Accuracy tab, set `passed_eval` for those that pass, and add their
+  rows to the README accuracy table.
 
 ## Notes
 - Sample 12 (phone photo) gave HOLD with Tesseract 5.4: OCR read the GSTIN's "06" as "OB". GSTIN repair now
@@ -65,6 +66,14 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
   anywhere (template email only, no suggestion). A PO is suggested only when the missing PO is the one
   thing stopping an invoice, and Accept suggestion re-runs the PO and amount checks before approving.
   Helper calls count against the daily AI limit. The Accuracy tab scores them as extra checks.
+
+- Dashboard figures: `engine/kpis.py`. "Value approved" is rule approvals plus what people approved in the
+  work queue (partial approvals at their amount). "Blocked by HOLD" leaves out released holds. "Hours saved"
+  counts auto-approvals only, times the sidebar's minutes per invoice (default 6, an assumption).
+- How it works tab: `ui/tabs/how.py`. Its confidence table reads the factors from `engine/pipeline.py`, so
+  the page can't drift from the engine. If a rule changes, update the `RULES` list there too.
+- `DEMO_TODAY` (ISO date, env or secret) pins "today" for every run; an invalid value is ignored.
+- README screenshot: `docs/process.png` (sample 07 at 1440 px wide).
 
 ## Deploy steps for the owner (Streamlit Community Cloud)
 1. share.streamlit.io → sign in with the TarunAbrol GitHub account → **Create app** → repo
