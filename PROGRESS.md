@@ -8,13 +8,14 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 - Tesseract 5.4 installed at `C:\Program Files\Tesseract-OCR` (found automatically even when not on PATH).
 - Git identity is set for this repo only (`git config --local`).
 - No AI keys configured yet. Put them in `.streamlit/secrets.toml` (git-ignored) or environment variables.
+- When editing files from Python on Windows, always pass `encoding="utf-8"`.
 
 ## Milestones
 | # | Milestone | Status |
 |---|-----------|--------|
 | M0 | Setup | done (baseline ALL AS EXPECTED; repo on GitHub) |
-| M1 | Tests 1â€“6 | not started |
-| M2 | Cross-check change, AI layer, Anthropic, picker, cache, cost, limits | not started |
+| M1 | Tests 1-6 | done (`pytest`: 24 passed) |
+| M2 | Cross-check change, AI layer, Anthropic, picker, cache, cost, limits | in progress |
 | M3 | Gemini + OpenAI-compatible providers, grouped picker, compare mode | not started |
 | M4 | Per-visitor workspaces | not started |
 | M5 | Work queue | not started |
@@ -24,7 +25,7 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M8 | Polish + README | not started |
 
 ## Next
-- M2: cross-check change (SPEC §3), then the AI provider layer (§4).
+- M2: cross-check change (SPEC section 3), then the AI provider layer (section 4).
 
 ## Notes
 - Sample 12 (phone photo) gave HOLD with Tesseract 5.4: OCR read the GSTIN's "06" as "OB". GSTIN repair now

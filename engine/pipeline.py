@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 
 from . import rules, store
 from .config import Policy
-from .extract import extract
+from .extract import CrossCheck, extract
 from .reader import read_pdf
 
 PRIORITY = {"HOLD": 4, "REJECT": 3, "REVIEW": 2, "APPROVE": 1}
@@ -26,6 +26,19 @@ def _stage_status(checks):
     if acts:
         return max(acts, key=lambda a: PRIORITY[a])
     return "warn" if any(c["outcome"] == "warn" for c in checks) else "ok"
+
+
+def consensus_check(cross: CrossCheck) -> tuple[dict | None, float]:
+    """Readers agree: catches an AI misread before it becomes a payment. Returns (check or None, confidence factor)."""
+    if cross.skipped:
+        return None, 1.0
+    if cross.disagreements:
+        return rules.chk("consensus", "Readers agree", "fail", "AI and rules readers disagree on: "
+                         + "; ".join(cross.disagreements) + ". A person should confirm.", "REVIEW"), 0.6
+    if cross.unconfirmed:
+        return rules.chk("consensus", "Readers agree", "info",
+                         f"Rules reader could not confirm: {', '.join(cross.unconfirmed)}."), 0.9
+    return rules.chk("consensus", "Readers agree", "pass", "AI and rules readers agree on number, PO and amounts."), 1.0
 
 
 def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, on_stage=None, today: date | None = None,
@@ -81,30 +94,32 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, on_stage
     # 2. extract
     if fields_override is not None:
         fields = copy.deepcopy(fields_override)
-        meta = {"reader": "injected", "disagreements": [], "llm_error": None}
+        meta = {"reader": "injected", "cross_check": None, "llm_error": None}
     else:
         fields, meta = extract(rd.text, rd.images, policy.use_llm, policy.llm_model)
     result["fields"] = fields
+    cross = CrossCheck(**meta["cross_check"]) if meta.get("cross_check") else None
+    read_box = {"consensus_factor": 1.0}
 
     def s_extract():
         checks = []
         if meta.get("llm_error"):
             checks.append(rules.chk("llm", "LLM reader", "warn", f"LLM unavailable ({meta['llm_error']}); used rules reader.", None))
-        if meta["disagreements"]:
-            checks.append(rules.chk("consensus", "Readers agree", "fail", "LLM and rules readers disagree on: "
-                                    + "; ".join(meta["disagreements"]) + ". A person should confirm.", "REVIEW"))
-        elif "llm" in meta["reader"]:
-            checks.append(rules.chk("consensus", "Readers agree", "pass", "LLM and rules readers agree on number, PO and amounts."))
+        if cross:
+            check, read_box["consensus_factor"] = consensus_check(cross)
+            if check:
+                checks.append(check)
         n_found = sum(1 for k in ("invoice_number", "invoice_date", "po_number", "subtotal", "total", "vendor_gstin",
                                   "bank_account") if fields.get(k))
-        return (f"Reader: {meta['reader']}. Found {n_found}/7 key fields and {len(fields.get('line_items') or [])} line item(s).",
+        single = " (single reader: the rules reader had no text to cross-check)" if cross and cross.skipped else ""
+        return (f"Reader: {meta['reader']}{single}. Found {n_found}/7 key fields and {len(fields.get('line_items') or [])} line item(s).",
                 checks, {"meta": meta, "fields": fields})
     stage(1, s_extract)
 
     # 3. validate
     # If the two readers disagree, an arithmetic failure may be our misread, not the vendor's error:
     # pass "uncertain" so validation flags it for review instead of rejecting the vendor's invoice.
-    trust = rd.method if not meta["disagreements"] else "uncertain"
+    trust = rd.method if not (cross and cross.disagreements) else "uncertain"
     stage(2, lambda: ("Arithmetic, GST, GSTIN and dates.", rules.validate(fields, trust, policy, today), {}))
 
     # 4. vendor
@@ -150,8 +165,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, on_stage
             conf *= 0.95
         if (po_box.get("info") or {}).get("method") == "inferred":
             conf *= 0.9
-        if meta["disagreements"]:
-            conf *= 0.6
+        conf *= read_box["consensus_factor"]  # 0.6 if the readers disagree, 0.9 if a field is unconfirmed
         if decision == "APPROVE" and conf < 0.7:
             decision = "REVIEW"
             acts.append(rules.chk("conf", "Read confidence", "warn", f"Confidence {conf:.0%} is below 70%.", "REVIEW"))

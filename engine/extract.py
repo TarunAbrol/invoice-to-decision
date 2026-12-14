@@ -15,6 +15,7 @@ import base64
 import io
 import json
 import re
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 
 from . import gst
@@ -232,31 +233,44 @@ def extract_llm(text: str, images: list[bytes], model: str) -> dict:
 
 
 # ---------------- combine ----------------
-def compare(a: dict, b: dict) -> list[str]:
-    """Fields where the two readers disagree."""
-    diffs = []
-    if norm_invoice_no(a["invoice_number"]) != norm_invoice_no(b["invoice_number"]):
-        diffs.append(f"invoice number: {a['invoice_number']} vs {b['invoice_number']}")
-    if norm_po(a["po_number"]) != norm_po(b["po_number"]):
-        diffs.append(f"PO: {a['po_number']} vs {b['po_number']}")
-    for k in ("subtotal", "total"):
-        x, y = a.get(k), b.get(k)
-        if x is not None and y is not None and abs(x - y) > 1:
-            diffs.append(f"{k}: {x:,.2f} vs {y:,.2f}")
-    return diffs
+@dataclass
+class CrossCheck:
+    """How the AI reader's fields compare with the rules reader's on the fields that drive the decision."""
+    disagreements: list[str] = field(default_factory=list)  # both read a value and they differ: "PO: X vs Y"
+    unconfirmed: list[str] = field(default_factory=list)    # only one reader found a value: "PO"
+    skipped: bool = False                                   # the rules reader had no text, so only one reader ran
+
+
+def compare(ai: dict, rules: dict) -> CrossCheck:
+    """Compare the decision-driving fields. A value only one reader found is unconfirmed, not a disagreement."""
+    cross = CrossCheck()
+    pairs = [("invoice number", "invoice_number", norm_invoice_no), ("PO", "po_number", norm_po),
+             ("subtotal", "subtotal", None), ("total", "total", None)]
+    for label, key, norm in pairs:
+        x, y = ai.get(key), rules.get(key)
+        if x in (None, "") and y in (None, ""):
+            continue
+        if x in (None, "") or y in (None, ""):
+            cross.unconfirmed.append(label)
+        elif norm and norm(x) != norm(y):
+            cross.disagreements.append(f"{label}: {x} vs {y}")
+        elif not norm and abs(x - y) > 1:  # amounts: allow a rupee of rounding
+            cross.disagreements.append(f"{label}: {x:,.2f} vs {y:,.2f}")
+    return cross
 
 
 def extract(text: str, images: list[bytes], use_llm: bool, model: str) -> tuple[dict, dict]:
     """Returns (fields, meta). meta tells the UI which reader was used and where readers disagreed."""
     rules = extract_rules(text)
-    meta = {"reader": "rules", "disagreements": [], "llm_error": None}
+    meta = {"reader": "rules", "cross_check": None, "llm_error": None}
     fields = rules
     if use_llm:
         try:
             llm = extract_llm(text, images, model)
             fields = llm
             meta["reader"] = f"llm ({model}) + rules cross-check"
-            meta["disagreements"] = compare(llm, rules)
+            cross = compare(llm, rules) if text.strip() else CrossCheck(skipped=True)
+            meta["cross_check"] = asdict(cross)
         except Exception as e:  # network, quota, bad key: degrade to rules, never crash a run
             meta["llm_error"] = f"{type(e).__name__}: {e}"[:300]
             meta["reader"] = "rules (LLM failed, fell back)"
