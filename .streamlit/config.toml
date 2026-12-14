@@ -1,7 +1,21 @@
 [theme]
 base = "light"
-primaryColor = "#2b5fd9"
-font = "sans serif"
+primaryColor = "#2457d6"
+backgroundColor = "#f5f7fb"
+secondaryBackgroundColor = "#eef1f6"
+textColor = "#101828"
+borderColor = "#e4e7ec"
+showWidgetBorder = true
+baseRadius = "0.6rem"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+codeFont = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap, monospace"
+
+[theme.sidebar]
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f2f4f7"
+
+[client]
+toolbarMode = "minimal"
 
 [server]
 maxUploadSize = 20

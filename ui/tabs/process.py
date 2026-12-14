@@ -1,0 +1,148 @@
+"""Process invoice: pick a sample or upload a PDF, choose the AI reader, watch the 7 stages run live,
+and get the decision with its reasons, next action and vendor email."""
+from __future__ import annotations
+
+import hmac
+import time
+from pathlib import Path
+
+import streamlit as st
+
+from engine.config import INVOICES, Policy
+from engine.pipeline import STAGES, run
+from engine.reader import UnreadableDocument, ocr_available, render_pages
+from engine.settings import get_setting
+
+from .. import picker
+from ..components import (ai_read_panel, card_title, chip, decision_card, fields_view, pending_steps,
+                          stepper_html, steps_from_result)
+
+SAMPLES = {
+    "01_apex_clean_po_match.pdf": "Clean PDF, PO matches",
+    "02_cobalt_services_multiline.pdf": "Services invoice, PO written as PO/2026/0155",
+    "03_brightline_partial_bill.pdf": "Part-bill on a PO already 60% billed",
+    "04_brightline_over_billing.pdf": "Next part-bill overshoots the PO",
+    "05_apex_scanned_duplicate.pdf": "Scanned re-send of an invoice already paid",
+    "06_delta_scanned_no_po.pdf": "Scan with no PO number; two open POs",
+    "07_evergreen_bank_changed.pdf": "Bank account differs from the vendor master",
+    "08_cobalt_tax_error.pdf": "GST amount is wrong",
+    "09_granite_tax_inclusive.pdf": "GST hidden inside one inclusive total",
+    "10_orion_new_layout.pdf": "Unseen layout: Document No., Central Tax, Net Payable",
+    "11_sunrise_bundled_implied_po.pdf": "One lump-sum line; PO only implied",
+    "12_delta_phone_photo.pdf": "Phone photo of a printed invoice",
+    "13_granite_missing_number.pdf": "Invoice number missing",
+}
+
+
+@st.cache_data(max_entries=32, show_spinner=False)
+def _preview(pdf_bytes: bytes) -> bytes | None:
+    """First page as a small image for the preview pane."""
+    try:
+        return render_pages(pdf_bytes, dpi=80, max_pages=1)[0]
+    except Exception:
+        return None
+
+
+def _passcode_ok() -> bool:
+    """Uploads can be protected with UPLOAD_PASSCODE (samples never need it)."""
+    expected = get_setting("UPLOAD_PASSCODE")
+    if not expected:
+        return True
+    typed = st.text_input("Upload passcode", type="password", help="Ask the owner of this demo for the passcode.")
+    if typed and not hmac.compare_digest(typed, expected):
+        st.error("That passcode isn't right.")
+    return bool(typed) and hmac.compare_digest(typed, expected)
+
+
+def _choose_invoice() -> tuple[bytes | None, str | None]:
+    source = st.segmented_control("Source", ["Sample invoice", "Upload a PDF"], default="Sample invoice",
+                                  key="source", label_visibility="collapsed") or "Sample invoice"
+    if source == "Sample invoice":
+        choice = st.selectbox("Sample", list(SAMPLES), key="sample",
+                              format_func=lambda k: f"{k[:2]} · {SAMPLES[k]}")
+        return (Path(INVOICES) / choice).read_bytes(), choice
+    if not _passcode_ok():
+        return None, None
+    upload = st.file_uploader("Invoice PDF", type=["pdf"], key="upload")
+    return (upload.getvalue(), upload.name) if upload else (None, None)
+
+
+def _reader_bar() -> None:
+    with st.container(key="card-reader"):
+        left, middle, right = st.columns([0.4, 0.34, 0.26], vertical_alignment="center")
+        with left:
+            picker.reader_picker()
+        with middle:
+            st.markdown(" ".join(chip(b, muted=True) for b in picker.selected_badges()), unsafe_allow_html=True)
+        with right:
+            st.checkbox("Fresh read (skip cache)", key="fresh_read",
+                        help="Re-read with the AI even if this file was read before. Costs a fresh AI call.")
+
+
+def render(policy: Policy, pace: float) -> None:
+    _reader_bar()
+    if not ocr_available():
+        st.info("OCR not available on this server: scanned invoices are read by the AI reader, "
+                "or sent to a person when no AI reader is selected.", icon=":material/info:")
+
+    left, right = st.columns([0.4, 0.6], gap="medium")
+    with left, st.container(key="card-input"):
+        card_title("Choose an invoice", step=1)
+        pdf_bytes, name = _choose_invoice()
+        if pdf_bytes:
+            image = _preview(pdf_bytes)
+            if image:
+                st.image(image, caption=name, width="stretch")
+            else:
+                st.caption("Preview unavailable for this file.")
+        go = st.button("Run process", type="primary", disabled=not pdf_bytes, width="stretch",
+                       icon=":material/play_arrow:")
+
+    with right:
+        with st.container(key="card-live"):
+            card_title("Live run", step=2)
+            stepper = st.empty()
+            last = st.session_state.get("last")
+            stepper.markdown(stepper_html(steps_from_result(last) if last else pending_steps(STAGES)),
+                             unsafe_allow_html=True)
+            if go and pdf_bytes:
+                _run_live(pdf_bytes, name, policy, pace, stepper)
+        _result_cards()
+
+
+def _run_live(pdf_bytes: bytes, name: str, policy: Policy, pace: float, stepper) -> None:
+    steps = pending_steps(STAGES)
+
+    def on_stage(event):
+        step = steps[event["idx"]]
+        if event["state"] == "running":
+            step.update(state="running", summary="Running...")
+        else:
+            step.update(state="done", status=event["status"], ms=event["ms"], summary=event["summary"],
+                        checks=event["checks"])
+        stepper.markdown(stepper_html(steps), unsafe_allow_html=True)
+        if event["state"] == "done" and pace:
+            time.sleep(pace)
+
+    try:
+        st.session_state["last"] = run(pdf_bytes, name, policy, model_id=picker.selected_model_id(),
+                                       fresh=st.session_state.get("fresh_read", False), on_stage=on_stage)
+    except UnreadableDocument as e:
+        st.session_state.pop("last", None)
+        st.error(str(e), icon=":material/error:")
+
+
+def _result_cards() -> None:
+    r = st.session_state.get("last")
+    if not r:
+        return
+    with st.container(key="card-decision"):
+        card_title("Decision", step=3)
+        decision_card(r)
+    with st.container(key="card-details"):
+        card_title("How it was read")
+        ai_read_panel(r)
+        with st.expander("Extracted fields"):
+            fields_view(r)
+        with st.expander("Raw text the rules reader saw"):
+            st.text(r["stages"][0]["detail"].get("text", "") or "(no text: scanned page without OCR)")

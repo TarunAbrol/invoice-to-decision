@@ -15,8 +15,8 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 |---|-----------|--------|
 | M0 | Setup | done (baseline ALL AS EXPECTED; repo on GitHub) |
 | M1 | Tests 1-6 | done (`pytest`: 24 passed) |
-| M2 | Cross-check change, AI layer, Anthropic, picker, cache, cost, limits | in progress |
-| M3 | Gemini + OpenAI-compatible providers, grouped picker, compare mode | not started |
+| M2 | Cross-check change, AI layer, Anthropic, picker, cache, cost, limits | done (needs an Anthropic key to confirm 9/9 live) |
+| M3 | Gemini + OpenAI-compatible providers, grouped picker, compare mode | in progress |
 | M4 | Per-visitor workspaces | not started |
 | M5 | Work queue | not started |
 | M6 | Accuracy tab + CLI | not started |
@@ -25,12 +25,18 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M8 | Polish + README | not started |
 
 ## Next
-- M2: cross-check change (SPEC section 3), then the AI provider layer (section 4).
+- M3: Gemini and OpenAI-compatible providers, verified catalogue entries, compare mode.
 
 ## Notes
 - Sample 12 (phone photo) gave HOLD with Tesseract 5.4: OCR read the GSTIN's "06" as "OB". GSTIN repair now
   tries alternative readings and keeps the one the checksum confirms, so it is REVIEW as the fixtures expect.
 - `pipeline.run(..., fields_override=...)` injects known fields (tests and evaluation only).
+
+- Interface lives in `ui/` (theme, components, picker, one module per tab); `app.py` only lays out the page.
+- Streamlit upgraded to 1.68 (theme fonts, badges, horizontal layouts). Anthropic uses structured outputs,
+  not forced tool use (Sonnet 5.5 rejects forced tool use).
+- With Tesseract 5.4, OCR of sample 12 reads the invoice number as "DpOS/..." and the total as "71 ,980", so
+  even a perfect AI reader disagrees with the rules reader there and the invoice goes to REVIEW (safe).
 
 ## Open questions for the owner
 - Which AI keys will be available (Anthropic at minimum)?

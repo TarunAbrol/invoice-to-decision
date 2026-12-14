@@ -36,3 +36,13 @@ def connect():
         c.commit()
     finally:
         c.close()
+
+
+def latest_eval(reader: str) -> dict | None:
+    """Summary of the most recent accuracy evaluation of one reader ('none' = rules reader), or None."""
+    import json
+
+    with connect() as c:
+        row = c.execute("SELECT summary_json FROM eval_runs WHERE reader = ? ORDER BY id DESC LIMIT 1",
+                        (reader,)).fetchone()
+    return json.loads(row["summary_json"]) if row else None
