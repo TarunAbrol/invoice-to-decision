@@ -1,6 +1,9 @@
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
 data/runs.db
+data/*.db
+data/workspaces/
 .streamlit/secrets.toml
 .env

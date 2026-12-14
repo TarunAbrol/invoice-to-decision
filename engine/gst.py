@@ -7,12 +7,15 @@ position by position and then confirm the result with the checksum.
 """
 from __future__ import annotations
 
+import itertools
 import re
 
 CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 GSTIN_RE = re.compile(r"\b[0-9OILSB]{2}[A-Z0-9]{5}[0-9OILSB]{4}[A-Z0-9][0-9A-Z][Z2][0-9A-Z]\b")
 
-TO_DIGIT = {"O": "0", "I": "1", "L": "1", "S": "5", "B": "8", "Z": "2"}
+# What OCR may have meant by a character, by what the slot must hold. The first option is the most likely;
+# later options are tried only when the first reading fails the checksum (e.g. some OCR builds read 6 as B).
+TO_DIGIT = {"O": "0", "I": "1", "L": "1", "S": "5", "B": "86", "Z": "2"}
 TO_LETTER = {"0": "O", "1": "I", "5": "S", "8": "B", "2": "Z"}
 
 
@@ -32,20 +35,27 @@ def is_valid(gstin: str | None) -> bool:
 
 
 def repair(raw: str) -> tuple[str, bool]:
-    """Fix OCR confusions using the fixed GSTIN structure. Returns (gstin, was_changed)."""
+    """Fix OCR confusions using the fixed GSTIN structure. Returns (gstin, was_changed).
+
+    Each slot gets its possible readings. The most likely reading wins, unless it fails the checksum and
+    exactly one other combination passes it: then the checksum has told us which reading was right.
+    """
     g = raw.upper().replace(" ", "")
     if len(g) != 15:
         return g, False
-    chars = list(g)
-    for i in range(15):
-        c = chars[i]
+    options = []
+    for i, c in enumerate(g):
         if i in (0, 1) or 7 <= i <= 10:          # digits
-            chars[i] = TO_DIGIT.get(c, c)
+            options.append(TO_DIGIT.get(c, c))
         elif 2 <= i <= 6 or i == 11:             # letters
-            chars[i] = TO_LETTER.get(c, c)
+            options.append(TO_LETTER.get(c, c))
         elif i == 13:
-            chars[i] = "Z"
-    fixed = "".join(chars)
+            options.append("Z")
+        else:
+            options.append(c)
+    candidates = ["".join(combo) for combo in itertools.product(*options)]
+    valid = [c for c in candidates if is_valid(c)]
+    fixed = valid[0] if len(valid) == 1 else candidates[0]
     return fixed, fixed != g
 
 

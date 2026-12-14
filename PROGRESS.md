@@ -1,0 +1,30 @@
+# Progress
+
+Working log for the upgrade described in `SPEC.md`. Read this at the start of every session.
+
+## Environment
+- Python 3.12 virtual environment (kept outside OneDrive): `C:\Users\tarun\.venvs\invoice-to-decision`
+  - Run things with `C:\Users\tarun\.venvs\invoice-to-decision\Scripts\python.exe` (or activate it).
+- Tesseract 5.4 installed at `C:\Program Files\Tesseract-OCR` (found automatically even when not on PATH).
+- Git identity is set for this repo only (`git config --local`).
+- No AI keys configured yet. Put them in `.streamlit/secrets.toml` (git-ignored) or environment variables.
+
+## Milestones
+| # | Milestone | Status |
+|---|-----------|--------|
+| M0 | Setup | in progress |
+| M1 | Tests 1–6 | not started |
+| M2 | Cross-check change, AI layer, Anthropic, picker, cache, cost, limits | not started |
+| M3 | Gemini + OpenAI-compatible providers, grouped picker, compare mode | not started |
+| M4 | Per-visitor workspaces | not started |
+| M5 | Work queue | not started |
+| M6 | Accuracy tab + CLI | not started |
+| M6b | AI email drafts + AI PO suggestions | not started |
+| M7 | GitHub, Actions, Streamlit Cloud | not started |
+| M8 | Polish + README | not started |
+
+## Next
+- Finish M0: baseline `run_all.py`, first commit, push.
+
+## Open questions for the owner
+- Which AI keys will be available (Anthropic at minimum)?

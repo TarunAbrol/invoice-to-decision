@@ -19,6 +19,31 @@ import pdfplumber
 
 MIN_TEXT_CHARS = 40  # below this, treat the page as scanned
 
+# Windows installers put Tesseract here without always adding it to PATH.
+TESSERACT_FALLBACK_PATHS = [Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+                            Path(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe")]
+
+
+class UnreadableDocument(Exception):
+    """The file is not a PDF we can open (corrupt, renamed, or password-protected)."""
+
+
+def find_tesseract() -> str | None:
+    """Path to the Tesseract OCR program, or None if it isn't installed."""
+    on_path = shutil.which("tesseract")
+    if on_path:
+        return on_path
+    return next((str(p) for p in TESSERACT_FALLBACK_PATHS if p.exists()), None)
+
+
+def ocr_available() -> bool:
+    """True when scanned pages can be OCR'd on this machine (pytesseract and the Tesseract program are present)."""
+    try:
+        import pytesseract  # noqa: F401
+    except ImportError:
+        return False
+    return find_tesseract() is not None
+
 
 @dataclass
 class ReadResult:
@@ -65,6 +90,10 @@ def _ocr(png_pages: list[bytes]) -> tuple[str, float | None]:
         from PIL import Image
     except ImportError:
         return "", None
+    exe = find_tesseract()
+    if not exe:
+        return "", None
+    pytesseract.pytesseract.tesseract_cmd = exe
     texts, confs = [], []
     try:
         for png in png_pages:
@@ -80,9 +109,15 @@ def _ocr(png_pages: list[bytes]) -> tuple[str, float | None]:
 
 def read_pdf(pdf_bytes: bytes) -> ReadResult:
     h = file_sha256(pdf_bytes)
-    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-        pages = len(pdf.pages)
-        text = "\n".join((p.extract_text() or "") for p in pdf.pages)
+    try:
+        with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+            pages = len(pdf.pages)
+            text = "\n".join((p.extract_text() or "") for p in pdf.pages)
+    except Exception as e:  # pdfminer raises several types for corrupt, non-PDF or encrypted files
+        raise UnreadableDocument("This file couldn't be opened as a PDF. Check it isn't corrupt or "
+                                 "password-protected.") from e
+    if pages == 0:
+        raise UnreadableDocument("This PDF has no pages.")
     if len(text.strip()) >= MIN_TEXT_CHARS:
         return ReadResult(text=text, method="text-layer", pages=pages, file_hash=h)
 
