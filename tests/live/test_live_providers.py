@@ -13,7 +13,7 @@ from engine.reader import read_pdf
 from conftest import golden, pdf
 
 MODELS = catalogue.load_catalogue()
-SAMPLES = ["01_apex_clean_po_match.pdf", "06_delta_scanned_no_po.pdf"]
+SAMPLES = ["01_litware_clean_po_match.pdf", "06_graphic_design_scanned_no_po.pdf"]
 
 
 @pytest.mark.parametrize("spec", MODELS, ids=[m.id for m in MODELS])

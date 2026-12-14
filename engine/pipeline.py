@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import rules, settings, store
-from .config import Policy
+from .config import SIGN_OFF, Policy
 from .extract import CrossCheck, extract
 from .reader import read_pdf
 
@@ -255,12 +255,12 @@ def _explain(decision, f, v, po, po_info, acts):
             msg = (f"Subject: {inv} already processed\n\nHello {vend} team,\n\nWe received {inv} again. It matches an "
                    "invoice we have already processed, so we will not pay it a second time. If you believe this is a "
                    "separate charge, please send a new invoice with its own number and the supporting delivery "
-                   "details.\n\nThanks,\nAccounts Payable, Northwind Retail")
+                   f"details.\n\n{SIGN_OFF}")
         else:
             head = f"Sent back: {inv} from {vend} has errors the vendor must fix."
             nxt = "Email the vendor for a corrected invoice (draft below). Nothing is paid until it arrives."
             msg = (f"Subject: Correction needed on {inv}\n\nHello {vend} team,\n\nWe can't process {inv} as issued: {why} "
-                   "Please send a corrected invoice with the same PO reference.\n\nThanks,\nAccounts Payable, Northwind Retail")
+                   f"Please send a corrected invoice with the same PO reference.\n\n{SIGN_OFF}")
         return head, nxt, msg
 
     # REVIEW

@@ -1,18 +1,16 @@
-"""Generate the four "unseen" sample invoices (10-13) in ./invoices.
+"""The four "unseen" sample invoices (10-13): layouts and situations the rules reader was not written for.
 
-These test what the rules reader can't handle and an AI reader can:
-  10 Orion     new layout: "Document No.", "Central Tax", "Net Payable"    -> AI: APPROVE   (rules reader misses fields)
-  11 Sunrise   one bundled lump-sum line; PO only implied ("your order")   -> AI: APPROVE, PO inferred (rules: REVIEW)
-  12 Delta     phone photo of a printed invoice: tilted, shadowed, JPEG    -> AI: APPROVE   (OCR may struggle)
-  13 Granite   invoice number missing altogether                          -> REVIEW for every reader (the AI must not invent one)
+  10 Contoso           new layout: "Document No.", "Central Tax", "Net Payable"   -> AI: APPROVE (rules reader misses fields)
+  11 The Phone Company one bundled lump-sum line; PO only implied ("your order")  -> AI: APPROVE, PO inferred (rules: REVIEW)
+  12 Graphic Design    phone photo of a printed invoice: tilted, shadowed, JPEG   -> AI: APPROVE (OCR may struggle)
+  13 A Datum           invoice number missing altogether                         -> REVIEW for every reader (no invented number)
 
-Run:  python tools/make_unseen_invoices.py
-Needs: reportlab, pillow, numpy, and poppler (pdftoppm) for the photo.
+Run:  python tools/make_invoices.py   (writes all 13 samples and fixtures/golden_fields.json)
 """
 from __future__ import annotations
 
 import random
-import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -23,16 +21,14 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
-import make_invoices as mk  # same folder: shared helpers (inr, words, BUYER, VENDORS, layout_classic)
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:  # run as a script: make the tools package importable
+    sys.path.insert(0, str(ROOT))
 
-OUT = mk.OUT
+from tools import make_invoices as mk  # noqa: E402  shared helpers: vendor, po_lines, invoice, inr, layouts
+
 BUYER = mk.BUYER
-V = dict(mk.VENDORS)
-V["V007"] = dict(name="Orion Electricals Pvt Ltd", addr="45 Industrial Suburb, Yeshwanthpur, Bengaluru 560022",
-                 gstin="29AAFCO5512M1Z3", bank="Canara Bank, Yeshwanthpur", acct="60234517890012", ifsc="CNRB0001234")
-V["V008"] = dict(name="Sunrise Interiors LLP", addr="12 Old Airport Road, Bengaluru 560017",
-                 gstin="29ABEFS7781K1ZD", bank="HDFC Bank, Domlur", acct="50200099887766", ifsc="HDFC0002468")
-inr = mk.inr
+inr, dmy = mk.inr, mk.dmy
 
 
 def layout_orion(path, v, inv):
@@ -51,8 +47,8 @@ def layout_orion(path, v, inv):
     c.drawRightString(W - 20 * mm, H - 28 * mm, "BILL OF SUPPLY CUM TAX DOCUMENT")
     c.setFont("Helvetica", 9)
     y = H - 50 * mm
-    for k, val in [("Document No.", inv["number"]), ("Doc. Date", inv["date_str"]),
-                   ("Client Order", inv["po"]), ("Pay before", inv["due_str"])]:
+    for k, val in [("Document No.", inv["number"]), ("Doc. Date", dmy(inv["date"])),
+                   ("Client Order", inv["po"]), ("Pay before", dmy(inv["due"]))]:
         c.drawString(20 * mm, y, k)
         c.drawString(50 * mm, y, val)
         y -= 5 * mm
@@ -66,7 +62,7 @@ def layout_orion(path, v, inv):
     c.setFont("Helvetica", 9)
     y -= 7 * mm
     for ln in inv["lines"]:
-        c.drawString(20 * mm, y, ln["desc"])
+        mk.fit(c, ln["desc"], 20 * mm, y, 92 * mm)
         c.drawString(115 * mm, y, f"{ln['qty']:g} nos")
         c.drawString(135 * mm, y, "@ " + inr(ln["rate"]))
         c.drawRightString(W - 20 * mm, y, inr(ln["qty"] * ln["rate"]))
@@ -96,25 +92,26 @@ def layout_sunrise(path, v, inv):
     c.drawString(20 * mm, H - 45 * mm, "TAX INVOICE")
     c.setFont("Helvetica", 9.5)
     c.drawString(20 * mm, H - 53 * mm, f"Invoice No: {inv['number']}")
-    c.drawString(20 * mm, H - 58 * mm, f"Invoice Date: {inv['date_str']}")
-    c.drawString(20 * mm, H - 63 * mm, f"Due Date: {inv['due_str']}")
+    c.drawString(20 * mm, H - 58 * mm, f"Invoice Date: {dmy(inv['date'])}")
+    c.drawString(20 * mm, H - 63 * mm, f"Due Date: {dmy(inv['due'])}")
     c.drawString(115 * mm, H - 53 * mm, "To: " + BUYER["name"])
     c.drawString(115 * mm, H - 58 * mm, "GSTIN: " + BUYER["gstin"])
     c.drawString(20 * mm, H - 73 * mm, inv["reference"])
     y = H - 88 * mm
     c.setFont("Helvetica-Bold", 9.5)
-    c.drawString(20 * mm, y, "Description of work")
+    c.drawString(20 * mm, y, "Description of supply")
     c.drawRightString(W - 20 * mm, y, "Amount (Rs)")
     c.line(20 * mm, y - 2 * mm, W - 20 * mm, y - 2 * mm)
     c.setFont("Helvetica", 9.5)
     y -= 8 * mm
     for ln in inv["lines"]:
-        c.drawString(20 * mm, y, ln["desc"])
+        mk.fit(c, ln["desc"], 20 * mm, y, 130 * mm, size=9.5)
         c.drawRightString(W - 20 * mm, y, inr(ln["qty"] * ln["rate"]))
         y -= 6 * mm
     y -= 6 * mm
-    for k, val in [("Sub Total", inv["subtotal"]), ("CGST @ 9%", inv["tax"] / 2), ("SGST @ 9%", inv["tax"] / 2),
-                   ("Total", inv["total"])]:
+    taxes = ([("CGST @ 9%", inv["tax"] / 2), ("SGST @ 9%", inv["tax"] / 2)] if v["intra"]
+             else [("IGST @ 18%", inv["tax"])])
+    for k, val in [("Sub Total", inv["subtotal"]), *taxes, ("Total", inv["total"])]:
         c.setFont("Helvetica-Bold" if k == "Total" else "Helvetica", 9.5)
         c.drawString(115 * mm, y, k)
         c.drawRightString(W - 20 * mm, y, inr(val))
@@ -127,9 +124,7 @@ def layout_sunrise(path, v, inv):
 def phone_photo(pdf_path: Path, seed: int):
     """Turn a clean PDF into a 'phone photo': perspective tilt, rotation, uneven light, blur, JPEG."""
     rnd = random.Random(seed)
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["pdftoppm", "-r", "130", "-png", "-f", "1", "-l", "1", str(pdf_path), f"{tmp}/p"], check=True)
-        im = Image.open(sorted(Path(tmp).glob("p*.png"))[0]).convert("RGB")
+    im = mk.render(pdf_path, 130)[0].convert("RGB")
     w, h = im.size
     pad = 60
     canvas_im = Image.new("RGB", (w + 2 * pad, h + 2 * pad), (92, 84, 74))  # desk behind the paper
@@ -153,44 +148,27 @@ def phone_photo(pdf_path: Path, seed: int):
         Image.open(jpg).convert("RGB").save(pdf_path, "PDF", resolution=130)
 
 
-def build():
-    specs = []
-    l = [dict(desc="LED panel light 2x2 ft, 36W", qty=40, rate=1800), dict(desc="Installation charges", qty=1, rate=12000)]
-    s, t, tot = mk.money(l)
-    specs.append(("10_orion_new_layout.pdf", "V007", layout_orion, dict(
-        number="OE/DN/2026-27/0193", date_str="09-12-2026", due_str="08-01-2027", po="PO-2026-0175",
-        lines=l, subtotal=s, tax=t, total=tot), None))
+def specs() -> list[tuple]:
+    """(file, vendor, layout, invoice, effect) for samples 10-13."""
+    con, tpc, gdi, adc = (mk.vendor(i) for i in ("V002", "V012", "V005", "V001"))
+    out = [("10_contoso_new_layout.pdf", con, layout_orion,
+            mk.invoice(con, "CON/DN/2026-27/0001", "2026-12-09", "PO-2026-0001", mk.po_lines("PO-2026-0001")), None)]
 
-    l = [dict(desc="Supply and installation of glass partitions (lump sum as per quote)", qty=1, rate=240000)]
-    s, t, tot = mk.money(l)
-    specs.append(("11_sunrise_bundled_implied_po.pdf", "V008", layout_sunrise, dict(
-        number="SI-2026-0412", date_str="08-12-2026", due_str="07-01-2027",
-        reference="Work completed against your purchase order dated 02-12-2026 for the 3rd floor office.",
-        lines=l, subtotal=s, tax=t, total=tot), None))
+    bundled = [{"desc": "USB food flash drives - donut and fortune cookie (lump sum as per quote)", "qty": 1,
+                "rate": 201960.0}]
+    out.append(("11_phone_company_bundled_implied_po.pdf", tpc, layout_sunrise,
+                mk.invoice(tpc, "TPC/2026/0001", "2026-12-08", None, bundled,
+                           reference="Supplied against your purchase order dated 02-12-2026 for the Gurugram store."),
+                None))
 
-    l = [dict(desc="A4 copier paper, 500 sheets", hsn="4802", qty=100, rate=300),
-         dict(desc="Ball pens, box of 50", hsn="9608", qty=50, rate=400),
-         dict(desc="Files and folders (assorted)", hsn="4820", qty=1, rate=11000)]
-    s, t, tot = mk.money(l)
-    specs.append(("12_delta_phone_photo.pdf", "V004", mk.layout_classic, dict(
-        number="DOS/2026/0901", date_str="11-12-2026", due_str="26-12-2026", po="PO-2026-0171",
-        lines=l, subtotal=s, tax=t, total=tot, tax_mode="inter"), "photo"))
+    out.append(("12_graphic_design_phone_photo.pdf", gdi, mk.layout_classic,
+                mk.invoice(gdi, "GDI/2026/0002", "2026-12-11", "PO-2026-0013", mk.po_lines("PO-2026-0013")),
+                "photo"))
 
-    l = [dict(desc="Letterhead A4 100gsm (2,000)", hsn="4911", qty=2000, rate=10),
-         dict(desc="Envelopes DL (2,000)", hsn="4817", qty=2000, rate=5)]
-    s, t, tot = mk.money(l)
-    specs.append(("13_granite_missing_number.pdf", "V006", mk.layout_classic, dict(
-        number=None, date_str="10-12-2026", due_str="25-12-2026", po="PO-2026-0182",
-        lines=l, subtotal=s, tax=t, total=tot, tax_mode="intra"), None))
-
-    for i, (fname, vid, layout, inv, effect) in enumerate(specs):
-        path = OUT / fname
-        layout(path, V[vid], inv)
-        if effect == "photo":
-            phone_photo(path, seed=300 + i)
-        print("wrote", path.name)
-    return specs
+    out.append(("13_adatum_missing_number.pdf", adc, mk.layout_classic,
+                mk.invoice(adc, None, "2026-12-10", "PO-2026-1828", mk.po_lines("PO-2026-1828")), None))
+    return out
 
 
 if __name__ == "__main__":
-    build()
+    mk.write_all()

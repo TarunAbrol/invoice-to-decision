@@ -16,7 +16,7 @@ def three_runs(tmp_path, monkeypatch):
     """Workspace WS with sample 01 approved, 05 rejected as its duplicate and 07 held for a changed bank."""
     monkeypatch.setattr(workspace, "WORKSPACES", tmp_path)
     db = workspace.open_workspace(WS)
-    for file in ("01_apex_clean_po_match.pdf", "05_apex_scanned_duplicate.pdf", "07_evergreen_bank_changed.pdf"):
+    for file in ("01_litware_clean_po_match.pdf", "05_litware_scanned_duplicate.pdf", "07_northwind_cars_bank_changed.pdf"):
         run(pdf(file), file, db=db, today=TODAY, fields_override=golden(file))
     return db
 
@@ -39,9 +39,9 @@ def test_dashboard_shows_every_kpi_for_the_workspace(three_runs):
     assert shown["Invoices processed"] == "3"
     assert shown["Auto-approved"] == "33%"
     assert shown["Open in work queue"] == "2"
-    assert shown["Value approved"] == "₹2,95,000"
-    assert shown["Blocked by HOLD"] == "₹1,71,100"
-    assert shown["Duplicates prevented"] == "₹1,18,000"
+    assert shown["Value approved"] == "₹7,34,77,814"
+    assert shown["Blocked by HOLD"] == "₹7,27,175"
+    assert shown["Duplicates prevented"] == "₹69,839"
     assert shown["AI spend"] == "$0"                        # the rules reader costs nothing
     assert shown["Hours saved"] == "6 min"                  # one auto-approval at 6 minutes each
 

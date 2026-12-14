@@ -10,8 +10,8 @@ from conftest import EXPECTED, golden, requires_tesseract
 
 
 def scores(got_overrides=None, golden_overrides=None):
-    want = {**golden("01_apex_clean_po_match.pdf"), **(golden_overrides or {})}
-    got = {**golden("01_apex_clean_po_match.pdf"), **(got_overrides or {})}
+    want = {**golden("01_litware_clean_po_match.pdf"), **(golden_overrides or {})}
+    got = {**golden("01_litware_clean_po_match.pdf"), **(got_overrides or {})}
     return evaluate.score_fields(got, want)
 
 
@@ -22,24 +22,24 @@ def test_score_fields_covers_the_15_fields():
 
 
 def test_amounts_count_as_right_within_one_rupee():
-    assert scores({"total": 295000.9})["total"]
-    assert not scores({"total": 295001.5})["total"]
+    assert scores({"total": 73477815.02})["total"]          # printed total Rs 7,34,77,814.12
+    assert not scores({"total": 73477815.62})["total"]
     assert not scores({"subtotal": None})["subtotal"]
 
 
 def test_vendor_name_ignores_case_and_punctuation():
-    assert scores({"vendor_name": "APEX PACKAGING SOLUTIONS PVT. LTD."})["vendor_name"]
-    assert not scores({"vendor_name": "Apex Packaging"})["vendor_name"]
+    assert scores({"vendor_name": "LITWARE PVT. LTD."})["vendor_name"]
+    assert not scores({"vendor_name": "Litware"})["vendor_name"]
 
 
 def test_po_number_is_compared_after_normalising_and_null_equals_null():
-    assert scores({"po_number": "PO/2026/0141"})["po_number"]
+    assert scores({"po_number": "PO/2026/2061"})["po_number"]
     assert scores({"po_number": None}, {"po_number": None})["po_number"]
     assert not scores({"po_number": None})["po_number"]
 
 
 def test_invoice_number_must_match_exactly():
-    assert not scores({"invoice_number": "APX 0057"})["invoice_number"]
+    assert not scores({"invoice_number": "LIT-2026-0203"})["invoice_number"]
 
 
 def test_line_items_are_scored_by_count_and_flags_by_value():
@@ -117,7 +117,7 @@ def test_an_evaluation_where_the_ai_fell_back_is_not_saved_as_the_models_score(f
 def helper_answers(request):
     """The fake model's answers to the AI helpers: a PO suggestion, or an email with no figures in it."""
     if request.schema_name == "po_suggestion":
-        return json.dumps({"po_number": "PO-2026-0178", "reason": "Same glass-partition work; amount equals the balance."})
+        return json.dumps({"po_number": "PO-2026-0030", "reason": "Same USB flash drives; amount equals the balance."})
     return json.dumps({"subject": "About your invoice", "body": "Hello, please send a corrected invoice. Thanks"})
 
 
@@ -158,7 +158,7 @@ def assert_perfect_reader_score(ev):
     s = ev["summary"]
     assert (s["correct_core"], s["false_approvals"]) == (9, 0)
     misses = {r["file"]: r["actual"] for r in ev["results"] if not r["correct"]}
-    assert misses in ({}, {"12_delta_phone_photo.pdf": "REVIEW"})
+    assert misses in ({}, {"12_graphic_design_phone_photo.pdf": "REVIEW"})
 
 
 def summary(**kw):

@@ -63,7 +63,7 @@ RULES = {
     ],
     "Check duplicates": [
         ("Duplicate check", "No earlier invoice from this vendor with the same number written any way "
-                            "(APX/42 = APX-0042).", "REJECT"),
+                            "(LIT-2026-179 = LIT/2026/0179).", "REJECT"),
         ("Possible re-billing", "No earlier invoice with the same amount within a few days.", "REVIEW"),
     ],
     "Match purchase order": [

@@ -1,63 +1,80 @@
-"""Generate the demo invoice PDFs in ./invoices.
+"""Generate the 13 sample invoice PDFs in ./invoices and their ground truth in fixtures/golden_fields.json.
 
-Nine invoices, three different vendor layouts, two of them scanned images.
+Every invoice is addressed to the demo company (Wide World Importers India) by one of its suppliers, and bills a
+real purchase order from data/purchase_orders.csv (built by tools/build_wwi_data.py from Microsoft's sample).
 Each one exercises a different path through the decision engine:
 
-  01 Apex      clean PDF, explicit PO, exact match              -> APPROVE
-  02 Cobalt    multi-line services, IGST, PO written differently -> APPROVE
-  03 Brightline part-bill on a PO that is already 60% billed     -> APPROVE (partial)
-  04 Brightline second part-bill that overshoots the PO          -> REVIEW (over-billing)
-  05 Apex      scanned re-send of an invoice already paid        -> REJECT (duplicate)
-  06 Delta     scanned, no PO number, two open POs to choose from -> APPROVE (PO inferred)
-  07 Evergreen bank account differs from vendor master           -> HOLD (possible fraud)
-  08 Cobalt    GST amount does not equal 18% of taxable value    -> REJECT (tax error)
-  09 Granite   tax embedded in a single inclusive total          -> APPROVE (tax back-calculated)
+  01 Litware          clean PDF, explicit PO, exact match                 -> APPROVE
+  02 Fabrikam         six lines, IGST, PO written as PO/2026/2060         -> APPROVE
+  03 Northwind Cars   part-bill on a PO that is already 65% billed        -> APPROVE (partial)
+  04 Northwind Cars   second part-bill that overshoots the PO             -> REVIEW (over-billing)
+  05 Litware          scanned re-send of an invoice already paid          -> REJECT (duplicate)
+  06 Graphic Design   scanned, no PO number, two open POs to choose from  -> APPROVE (PO inferred)
+  07 Northwind Cars   bank account differs from the vendor master         -> HOLD (possible fraud)
+  08 Fabrikam         GST amount does not equal 18% of taxable value      -> REJECT (tax error)
+  09 A Datum          tax embedded in a single inclusive total            -> APPROVE (tax back-calculated)
+  10-13               the "unseen" set, see tools/make_unseen_invoices.py
 
-Run:  python tools/make_invoices.py
-Needs: reportlab, pillow, numpy, and poppler (pdftoppm) for the scanned copies.
+Run:  python tools/make_invoices.py      (writes all 13 and the golden fields)
+Needs: reportlab, pillow, numpy, pypdfium2.
 """
 from __future__ import annotations
 
-import os
+import csv
+import json
 import random
-import subprocess
-import tempfile
+import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
+import pypdfium2 as pdfium
 from PIL import Image, ImageFilter
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:  # run as a script: make the tools and engine packages importable
+    sys.path.insert(0, str(ROOT))
+
+from tools import build_wwi_data as wwi  # noqa: E402
+
 OUT = ROOT / "invoices"
-OUT.mkdir(exist_ok=True)
-
-BUYER = {
-    "name": "Northwind Retail Pvt Ltd",
-    "addr": "4th Floor, 18 Residency Road, Bengaluru 560025",
-    "gstin": "29AACCN4821K1Z9",
-}
-
-VENDORS = {
-    "V001": dict(name="Apex Packaging Solutions Pvt Ltd", addr="Plot 22, Peenya Industrial Area, Bengaluru 560058",
-                 gstin="29AAECA7731B1ZW", bank="HDFC Bank, Peenya", acct="50100234567812", ifsc="HDFC0001234"),
-    "V002": dict(name="Brightline Logistics LLP", addr="B-14, Okhla Phase II, New Delhi 110020",
-                 gstin="07AAJFB5520C1ZX", bank="Axis Bank, Okhla", acct="912020045678123", ifsc="UTIB0000456"),
-    "V003": dict(name="Cobalt IT Services Pvt Ltd", addr="Office 702, Baner Road, Pune 411045",
-                 gstin="27AACCC9014D1Z0", bank="ICICI Bank, Baner", acct="001105023456", ifsc="ICIC0000011"),
-    "V004": dict(name="Delta Office Supplies", addr="SCO 41, Sector 29, Gurugram 122001",
-                 gstin="06AAEFD3318E1ZY", bank="Kotak Mahindra Bank, Gurugram", acct="3412567890", ifsc="KKBK0004261"),
-    "V005": dict(name="Evergreen Facility Management Pvt Ltd", addr="77 Hosur Road, Bengaluru 560068",
-                 gstin="29AAECE2207G1ZX", bank="HDFC Bank, Koramangala", acct="50200087654321", ifsc="HDFC0000789"),
-    "V006": dict(name="Granite Print House", addr="11 Sajjan Rao Circle, Bengaluru 560004",
-                 gstin="29ABFPG6645H1ZH", bank="State Bank of India, VV Puram", acct="20345678901", ifsc="SBIN0040567"),
-}
+GOLDEN = ROOT / "fixtures" / "golden_fields.json"
+BUYER = {**wwi.BUYER, "addr": wwi.BUYER_ADDRESS}
+HSN = {"V001": "1806", "V002": "9503", "V004": "6109", "V005": "6912", "V007": "4819", "V010": "9503",
+       "V012": "8523"}
 
 
-# ---------- helpers ----------
+def _rows(name: str) -> list[dict]:
+    with open(ROOT / "data" / name, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def vendor(vendor_id: str) -> dict:
+    """What a supplier prints on its invoices: name, address, GSTIN and bank details from the vendor master."""
+    v = next(r for r in _rows("vendors.csv") if r["vendor_id"] == vendor_id)
+    profile = wwi.SUPPLIERS[int(vendor_id[1:])]
+    return {"id": vendor_id, "name": v["vendor_name"], "addr": profile["address"], "gstin": v["gstin"],
+            "bank": f"Woodgrove Bank, {v['city']}", "acct": v["bank_account"], "ifsc": v["ifsc"],
+            "terms": int(v["payment_terms_days"]), "intra": v["state_code"] == BUYER["state_code"]}
+
+
+def po_lines(po_number: str, quantities: dict[int, int] | None = None) -> list[dict]:
+    """The PO's lines as invoice lines; quantities overrides how many of a line are billed (part-bills)."""
+    lines = [r for r in _rows("po_lines.csv") if r["po_number"] == po_number]
+    out = []
+    for r in lines:
+        qty = int(r["quantity"]) if quantities is None else quantities.get(int(r["line_no"]))
+        if qty:
+            out.append({"desc": r["item"], "qty": qty, "rate": float(r["unit_price"])})
+    return out
+
+
+# ---------- formatting helpers ----------
 def inr(x: float) -> str:
     """Indian digit grouping: 295000 -> 2,95,000.00"""
     neg = x < 0
@@ -102,27 +119,54 @@ def words(n: int) -> str:
     return " ".join(out)
 
 
+def fit(c, text: str, x: float, y: float, width: float, font: str = "Helvetica", size: float = 9) -> None:
+    """Draw text, shrinking it (down to 6.5 pt) so a long item name never runs into the next column."""
+    while size > 6.5 and stringWidth(text, font, size) > width:
+        size -= 0.25
+    c.setFont(font, size)
+    c.drawString(x, y, text)
+    c.setFont(font, 9)
+
+
+def dmy(iso: str, sep: str = "-") -> str:
+    return date.fromisoformat(iso).strftime(f"%d{sep}%m{sep}%Y")
+
+
+def long_date(iso: str) -> str:
+    return date.fromisoformat(iso).strftime("%d %b %Y")
+
+
+def due(iso: str, days: int) -> str:
+    return (date.fromisoformat(iso) + timedelta(days=days)).isoformat()
+
+
+# ---------- image effects ----------
+def render(pdf_path: Path, dpi: int, grey: bool = False) -> list[Image.Image]:
+    """Render every page of a PDF to an image."""
+    pdf = pdfium.PdfDocument(str(pdf_path))
+    try:
+        images = [page.render(scale=dpi / 72, grayscale=grey).to_pil() for page in pdf]
+    finally:
+        pdf.close()
+    return images
+
+
 def scan(pdf_path: Path, seed: int):
     """Turn a clean PDF into an image-only 'scanned' PDF: slight tilt, noise, blur."""
     rnd = random.Random(seed)
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["pdftoppm", "-r", "150", "-gray", "-png", str(pdf_path), f"{tmp}/p"], check=True)
-        pages = sorted(Path(tmp).glob("p*.png"))
-        imgs = []
-        for p in pages:
-            im = Image.open(p).convert("L")
-            im = im.rotate(rnd.uniform(-0.9, 0.9), expand=False, fillcolor=255, resample=Image.BICUBIC)
-            arr = np.asarray(im).astype(np.int16)
-            noise = np.random.default_rng(seed).normal(0, 9, arr.shape)
-            arr = np.clip(arr + noise + 6, 0, 255).astype(np.uint8)  # slight grey paper
-            im = Image.fromarray(arr).filter(ImageFilter.GaussianBlur(0.45))
-            imgs.append(im.convert("RGB"))
-        imgs[0].save(pdf_path, "PDF", resolution=150, save_all=True, append_images=imgs[1:])
+    images = []
+    for page in render(pdf_path, 150, grey=True):
+        im = page.convert("L").rotate(rnd.uniform(-0.9, 0.9), expand=False, fillcolor=255, resample=Image.BICUBIC)
+        arr = np.asarray(im).astype(np.int16)
+        noise = np.random.default_rng(seed).normal(0, 9, arr.shape)
+        arr = np.clip(arr + noise + 6, 0, 255).astype(np.uint8)  # slight grey paper
+        images.append(Image.fromarray(arr).filter(ImageFilter.GaussianBlur(0.45)).convert("RGB"))
+    images[0].save(pdf_path, "PDF", resolution=150, save_all=True, append_images=images[1:])
 
 
 # ---------- layouts ----------
 def layout_classic(path, v, inv):
-    """Layout A: boxed table, CGST/SGST split, 'Invoice No' labels."""
+    """Layout A: boxed table, CGST/SGST or IGST rows, 'Invoice No' labels."""
     c = canvas.Canvas(str(path), pagesize=A4)
     W, H = A4
     c.setFont("Helvetica-Bold", 15)
@@ -134,10 +178,10 @@ def layout_classic(path, v, inv):
     c.drawRightString(W - 20 * mm, H - 22 * mm, "TAX INVOICE")
     c.setFont("Helvetica", 9.5)
     y = H - 45 * mm
-    meta = ([("Invoice No", inv["number"])] if inv.get("number") else []) + [("Invoice Date", inv["date_str"])]
+    meta = ([("Invoice No", inv["number"])] if inv.get("number") else []) + [("Invoice Date", dmy(inv["date"]))]
     if inv.get("po"):
         meta.append(("PO No", inv["po"]))
-    meta.append(("Due Date", inv["due_str"]))
+    meta.append(("Due Date", dmy(inv["due"])))
     for k, val in meta:
         c.drawString(W - 80 * mm, y, f"{k}:")
         c.drawString(W - 52 * mm, y, val)
@@ -149,10 +193,9 @@ def layout_classic(path, v, inv):
     c.drawString(20 * mm, yb - 5 * mm, BUYER["name"])
     c.drawString(20 * mm, yb - 10 * mm, BUYER["addr"])
     c.drawString(20 * mm, yb - 15 * mm, f"GSTIN: {BUYER['gstin']}")
-    # table
     y = H - 75 * mm
-    cols = [20, 30, 110, 128, 145, 170]
-    heads = ["#", "Description", "HSN/SAC", "Qty", "Rate", "Amount"]
+    cols = [20, 28, 112, 128, 145, 170]
+    heads = ["#", "Description", "HSN", "Qty", "Rate", "Amount"]
     c.setFillColor(colors.HexColor("#E8ECEF"))
     c.rect(18 * mm, y - 2 * mm, W - 36 * mm, 7 * mm, fill=1, stroke=0)
     c.setFillColor(colors.black)
@@ -163,8 +206,8 @@ def layout_classic(path, v, inv):
     y -= 8 * mm
     for i, ln in enumerate(inv["lines"], 1):
         c.drawString(cols[0] * mm, y, str(i))
-        c.drawString(cols[1] * mm, y, ln["desc"])
-        c.drawString(cols[2] * mm, y, ln.get("hsn", ""))
+        fit(c, ln["desc"], cols[1] * mm, y, 82 * mm)
+        c.drawString(cols[2] * mm, y, inv.get("hsn", ""))
         c.drawString(cols[3] * mm, y, f"{ln['qty']:g}")
         c.drawString(cols[4] * mm, y, inr(ln["rate"]))
         c.drawRightString((W / mm - 20) * mm, y, inr(ln["qty"] * ln["rate"]))
@@ -176,7 +219,7 @@ def layout_classic(path, v, inv):
         rows.append(("Total (inclusive of GST @ 18%)", inv["total"]))
     else:
         rows.append(("Sub Total", inv["subtotal"]))
-        if inv["tax_mode"] == "intra":
+        if v["intra"]:
             rows += [("CGST @ 9%", inv["tax"] / 2), ("SGST @ 9%", inv["tax"] / 2)]
         else:
             rows.append(("IGST @ 18%", inv["tax"]))
@@ -197,7 +240,7 @@ def layout_classic(path, v, inv):
     c.drawString(20 * mm, y - 10 * mm, f"A/c No: {inv.get('acct', v['acct'])}")
     c.drawString(20 * mm, y - 15 * mm, f"IFSC: {inv.get('ifsc', v['ifsc'])}")
     c.setFont("Helvetica", 8)
-    c.drawString(20 * mm, 20 * mm, "This is a computer generated invoice. Subject to Bengaluru jurisdiction.")
+    c.drawString(20 * mm, 20 * mm, "This is a computer generated invoice.")
     c.save()
 
 
@@ -217,7 +260,7 @@ def layout_letterhead(path, v, inv):
     c.drawString(20 * mm, H - 42 * mm, "INVOICE")
     c.setFont("Helvetica", 9.5)
     c.drawString(20 * mm, H - 50 * mm, f"Bill No. {inv['number']}")
-    c.drawString(20 * mm, H - 55 * mm, f"Dated {inv['date_str']}")
+    c.drawString(20 * mm, H - 55 * mm, f"Dated {dmy(inv['date'], '/')}")
     if inv.get("po"):
         c.drawString(20 * mm, H - 60 * mm, f"Your Order Ref: {inv['po']}")
     c.drawString(110 * mm, H - 50 * mm, "Billed to:")
@@ -231,13 +274,13 @@ def layout_letterhead(path, v, inv):
     c.setFont("Helvetica", 9.5)
     y -= 8 * mm
     for ln in inv["lines"]:
-        c.drawString(20 * mm, y, ln["desc"])
+        fit(c, f"{ln['desc']} ({ln['qty']:g} @ {inr(ln['rate'])})", 20 * mm, y, 125 * mm, size=9.5)
         c.drawRightString(W - 20 * mm, y, inr(ln["qty"] * ln["rate"]))
         y -= 6 * mm
     y -= 4 * mm
     c.line(110 * mm, y + 3 * mm, W - 20 * mm, y + 3 * mm)
     rows = [("Taxable Value", inv["subtotal"])]
-    if inv["tax_mode"] == "intra":
+    if v["intra"]:
         rows += [("CGST @ 9%", inv["tax"] / 2), ("SGST @ 9%", inv["tax"] / 2)]
     else:
         rows.append(("IGST @ 18%", inv["tax"]))
@@ -259,24 +302,24 @@ def layout_letterhead(path, v, inv):
     c.setFont("Helvetica", 9.5)
     c.drawString(20 * mm, y - 5 * mm, f"{inv.get('bank', v['bank'])}")
     c.drawString(20 * mm, y - 10 * mm, f"Account No. {inv.get('acct', v['acct'])}   IFSC {inv.get('ifsc', v['ifsc'])}")
-    c.drawString(20 * mm, y - 18 * mm, f"Payment due by {inv['due_str']}.")
+    c.drawString(20 * mm, y - 18 * mm, f"Payment due by {dmy(inv['due'], '/')}.")
     c.save()
 
 
 def layout_services(path, v, inv):
-    """Layout C: IT services style, 'Invoice #', 'Customer PO', hours x rate, 'Grand Total'."""
+    """Layout C: modern style, 'Invoice #', 'Customer PO', units x price, 'Grand Total'."""
     c = canvas.Canvas(str(path), pagesize=A4)
     W, H = A4
     c.setFont("Helvetica-Bold", 20)
     c.setFillColor(colors.HexColor("#2B3A67"))
-    c.drawString(20 * mm, H - 25 * mm, "Cobalt")
+    c.drawString(20 * mm, H - 25 * mm, v["name"].split()[0])
     c.setFillColor(colors.black)
     c.setFont("Helvetica", 8.5)
     c.drawString(20 * mm, H - 31 * mm, v["name"] + " | " + v["addr"])
     c.drawString(20 * mm, H - 35 * mm, "GSTIN " + v["gstin"] + " | PAN " + v["gstin"][2:12])
     c.setFont("Helvetica", 9.5)
-    info = [("Invoice #", inv["number"]), ("Invoice Date", inv["date_str"]),
-            ("Customer PO", inv.get("po", "-")), ("Terms", "Net 30")]
+    info = [("Invoice #", inv["number"]), ("Invoice Date", long_date(inv["date"])),
+            ("Customer PO", inv.get("po", "-")), ("Terms", f"Net {v['terms']}")]
     y = H - 48 * mm
     for k, val in info:
         c.drawString(20 * mm, y, k)
@@ -287,12 +330,12 @@ def layout_services(path, v, inv):
     c.drawString(120 * mm, H - 58 * mm, "GSTIN " + BUYER["gstin"])
     y = H - 80 * mm
     c.setFont("Helvetica-Bold", 9)
-    for x, h in [(20, "Service"), (115, "Units"), (135, "Unit price"), (170, "Line total")]:
+    for x, h in [(20, "Item"), (115, "Units"), (135, "Unit price"), (170, "Line total")]:
         c.drawString(x * mm, y, h)
     c.setFont("Helvetica", 9)
     y -= 7 * mm
     for ln in inv["lines"]:
-        c.drawString(20 * mm, y, ln["desc"])
+        fit(c, ln["desc"], 20 * mm, y, 92 * mm)
         c.drawString(115 * mm, y, f"{ln['qty']:g}")
         c.drawString(135 * mm, y, inr(ln["rate"]))
         c.drawRightString(W - 20 * mm, y, inr(ln["qty"] * ln["rate"]))
@@ -316,75 +359,117 @@ def money(lines, tax_rate=0.18, tax_override=None):
     return sub, tax, round(sub + tax, 2)
 
 
-def build():
+def invoice(v: dict, number: str | None, iso_date: str, po: str | None, lines: list[dict], **extra) -> dict:
+    """One invoice's printed content, with the money worked out from its lines."""
+    s, t, tot = money(lines, tax_override=extra.pop("tax", None))
+    return dict(number=number, date=iso_date, due=due(iso_date, v["terms"]), po=po, lines=lines, subtotal=s, tax=t,
+                total=tot, hsn=HSN.get(v["id"], ""), **extra)
+
+
+def core_specs() -> list[tuple]:
+    """(file, vendor, layout, invoice, effect) for samples 01-09."""
+    lit, fab, nec, gdi, adc = (vendor(i) for i in ("V007", "V004", "V010", "V005", "V001"))
     specs = []
 
-    l = [dict(desc="5-ply corrugated box 18x12x12 in", hsn="4819", qty=5000, rate=50)]
-    s, t, tot = money(l)
-    specs.append(("01_apex_clean_po_match.pdf", "V001", layout_classic, dict(
-        number="APX-0057", date_str="08-12-2026", due_str="07-01-2027", po="PO-2026-0141",
-        lines=l, subtotal=s, tax=t, total=tot, tax_mode="intra"), False))
+    real = wwi.wwi_invoice_for(2061)
+    specs.append(("01_litware_clean_po_match.pdf", lit, layout_classic,
+                  invoice(lit, real["number"], real["date"], "PO-2026-2061", po_lines("PO-2026-2061")), None))
 
-    l = [dict(desc="Laptop AMC - 12 months (60 devices)", qty=60, rate=3000),
-         dict(desc="On-site support engineer (hours)", qty=40, rate=1500)]
-    s, t, tot = money(l)
-    specs.append(("02_cobalt_services_multiline.pdf", "V003", layout_services, dict(
-        number="CIS-INV-2026-311", date_str="05 Dec 2026", due_str="04 Jan 2027", po="PO/2026/0155",
-        lines=l, subtotal=s, tax=t, total=tot, tax_mode="inter"), False))
+    real = wwi.wwi_invoice_for(2060)
+    specs.append(("02_fabrikam_multiline_igst.pdf", fab, layout_services,
+                  invoice(fab, real["number"], real["date"], "PO/2026/2060", po_lines("PO-2026-2060")), None))
 
-    l = [dict(desc="Line-haul freight BLR-DEL, 6 trips (01-06 Dec)", qty=6, rate=20000)]
-    s, t, tot = money(l)
-    specs.append(("03_brightline_partial_bill.pdf", "V002", layout_letterhead, dict(
-        number="BL-1203", date_str="07/12/2026", due_str="21/01/2027", po="PO-2026-0150",
-        lines=l, subtotal=s, tax=t, total=tot, tax_mode="inter"), False))
+    # PO-2026-0015: 47 sedans and 42 coupes; the seed ledger already billed all sedans and 12 coupes.
+    specs.append(("03_northwind_cars_partial_bill.pdf", nec, layout_letterhead,
+                  invoice(nec, "NEC/2026/0002", "2026-12-05", "PO-2026-0015", po_lines("PO-2026-0015", {2: 20})),
+                  None))
+    specs.append(("04_northwind_cars_over_billing.pdf", nec, layout_letterhead,
+                  invoice(nec, "NEC/2026/0003", "2026-12-07", "PO-2026-0015", po_lines("PO-2026-0015", {2: 32})),
+                  None))
 
-    l = [dict(desc="Line-haul freight BLR-DEL, 9 trips (07-15 Dec)", qty=9, rate=20000),
-         dict(desc="Detention charges at consignee", qty=1, rate=10000)]
-    s, t, tot = money(l)
-    specs.append(("04_brightline_over_billing.pdf", "V002", layout_letterhead, dict(
-        number="BL-1219", date_str="10/12/2026", due_str="24/01/2027", po="PO-2026-0150",
-        lines=l, subtotal=s, tax=t, total=tot, tax_mode="inter"), False))
+    # Already paid as LIT/2026/0179 (seed ledger); the re-sent scan prints the number differently.
+    specs.append(("05_litware_scanned_duplicate.pdf", lit, layout_classic,
+                  invoice(lit, "LIT-2026-179", "2026-11-05", "PO-2026-2013", po_lines("PO-2026-2013")), "scan"))
 
-    l = [dict(desc="5-ply corrugated box 18x12x12 in", hsn="4819", qty=2000, rate=50)]
-    s, t, tot = money(l)
-    specs.append(("05_apex_scanned_duplicate.pdf", "V001", layout_classic, dict(
-        number="APX/42", date_str="30-11-2026", due_str="30-12-2026", po="PO-2026-0120",
-        lines=l, subtotal=s, tax=t, total=tot, tax_mode="intra"), True))
+    specs.append(("06_graphic_design_scanned_no_po.pdf", gdi, layout_classic,
+                  invoice(gdi, "GDI/2026/0001", "2026-12-09", None, po_lines("PO-2026-0022")), "scan"))
 
-    l = [dict(desc="Ergonomic chair model EC-2", hsn="9401", qty=12, rate=4800),
-         dict(desc="Delivery and assembly", hsn="9987", qty=1, rate=0 + 800)]
-    s, t, tot = money(l)
-    specs.append(("06_delta_scanned_no_po.pdf", "V004", layout_classic, dict(
-        number="DOS/2026/0877", date_str="09-12-2026", due_str="24-12-2026", po=None,
-        lines=l, subtotal=s, tax=t, total=tot, tax_mode="inter"), True))
+    specs.append(("07_northwind_cars_bank_changed.pdf", nec, layout_letterhead,
+                  invoice(nec, "NEC/2026/0004", "2026-12-08", "PO-2026-0020", po_lines("PO-2026-0020"),
+                          notice="IMPORTANT: Please note our new bank account details below for all future payments.",
+                          bank="ICICI Bank, Anna Nagar", acct="39871234500", ifsc="ICIC0004567"), None))
 
-    l = [dict(desc="Housekeeping services - December 2026 (6 staff)", qty=1, rate=145000)]
-    s, t, tot = money(l)
-    specs.append(("07_evergreen_bank_changed.pdf", "V005", layout_letterhead, dict(
-        number="EFM/2026/1142", date_str="04/12/2026", due_str="03/01/2027", po="PO-2026-0148",
-        lines=l, subtotal=s, tax=t, total=tot, tax_mode="intra",
-        notice="IMPORTANT: Please note our new bank account details below for all future payments.",
-        bank="ICICI Bank, MG Road", acct="39871234500", ifsc="ICIC0004567"), False))
+    lines = po_lines("PO-2026-2070")
+    correct_tax = round(money(lines)[0] * 0.18, 2)
+    real = wwi.wwi_invoice_for(2070)
+    specs.append(("08_fabrikam_tax_error.pdf", fab, layout_services,
+                  invoice(fab, real["number"], real["date"], "PO-2026-2070", lines, tax=correct_tax + 2000), None))
 
-    l = [dict(desc="Cloud backup subscription - 12 months (2 TB)", qty=12, rate=10000)]
-    s, _, _ = money(l)
-    bad_tax = 23600.0  # should be 21,600
-    specs.append(("08_cobalt_tax_error.pdf", "V003", layout_services, dict(
-        number="CIS-INV-2026-318", date_str="06 Dec 2026", due_str="05 Jan 2027", po="PO-2026-0156",
-        lines=l, subtotal=s, tax=bad_tax, total=s + bad_tax, tax_mode="inter"), False))
+    inclusive = round(169575 * 1.18, 2)  # PO-2026-1822: 19 cartons of chilli chocolates, Rs 1,69,575 before GST
+    specs.append(("09_adatum_tax_inclusive.pdf", adc, layout_classic,
+                  dict(invoice(adc, "ADC/2026/0004", "2026-12-03", "PO-2026-1822",
+                               [{"desc": "Novelty chilli chocolates 500g (19 cartons) incl. GST", "qty": 1,
+                                 "rate": inclusive}]),
+                       subtotal=inclusive, tax=0, total=inclusive, inclusive=True), None))
+    return specs
 
-    l = [dict(desc="Printed catalogue, A4, 32 pages (1,000 copies) incl. GST", hsn="4911", qty=1, rate=59000)]
-    specs.append(("09_granite_tax_inclusive.pdf", "V006", layout_classic, dict(
-        number="GPH-2026-219", date_str="03-12-2026", due_str="18-12-2026", po="PO-2026-0160",
-        lines=l, subtotal=59000, tax=0, total=59000, tax_mode="intra", inclusive=True), False))
 
-    for i, (fname, vid, layout, inv, scanned) in enumerate(specs):
-        path = OUT / fname
-        layout(path, VENDORS[vid], inv)
-        if scanned:
-            scan(path, seed=100 + i)
-        print("wrote", path.relative_to(ROOT))
+# ---------- ground truth ----------
+def golden(file: str, v: dict, inv: dict, layout: str, effect: str | None, sample_set: str) -> dict:
+    """What is printed on one invoice, in the shape fixtures/golden_fields.json uses."""
+    total = inv["total"]
+    if inv.get("inclusive"):
+        subtotal = round(total / 1.18, 2)
+        tax_total, tax_lines = round(total - subtotal, 2), []
+    else:
+        subtotal, tax_total = inv["subtotal"], round(inv["tax"], 2)
+        if v["intra"]:
+            tax_lines = [{"type": "CGST", "rate": 9, "amount": round(inv["tax"] / 2, 2)},
+                         {"type": "SGST", "rate": 9, "amount": round(inv["tax"] / 2, 2)}]
+        else:
+            tax_lines = [{"type": "IGST", "rate": 18, "amount": tax_total}]
+    fields = {
+        "vendor_name": v["name"], "vendor_gstin": v["gstin"], "buyer_gstin": BUYER["gstin"],
+        "invoice_number": inv.get("number"), "invoice_date": inv["date"],
+        "due_date": None if layout == "services" else inv["due"],
+        "po_number_printed": inv.get("po"), "currency": "INR",
+        "line_items": [{"description": l["desc"], "quantity": l["qty"], "unit_price": l["rate"],
+                        "amount": round(l["qty"] * l["rate"], 2)} for l in inv["lines"]],
+        "subtotal": subtotal, "tax_lines": tax_lines, "tax_total": tax_total, "total": total,
+        "tax_inclusive": bool(inv.get("inclusive")),
+        "bank_account": inv.get("acct", v["acct"]), "ifsc": inv.get("ifsc", v["ifsc"]),
+        "bank_change_notice": bool(inv.get("notice")),
+    }
+    return {"file": file, "layout": layout, "scanned": effect is not None, "set": sample_set, "fields": fields}
+
+
+GOLDEN_ABOUT = ("Ground truth for the 13 sample invoices: what is printed on each PDF, after one normalisation (a "
+                "tax-inclusive total is split into taxable value and GST at 18%). Amounts in rupees. poNumberPrinted "
+                "is exactly as printed; compare it after PO normalisation. set: 'core' (01-09) are the original "
+                "samples; 'unseen' (10-13) use layouts and situations the rules reader was not written for. "
+                "Generated by tools/make_invoices.py.")
+
+
+def write_all() -> None:
+    from tools import make_unseen_invoices as unseen
+
+    OUT.mkdir(exist_ok=True)
+    records = []
+    for sample_set, specs, seed in (("core", core_specs(), 100), ("unseen", unseen.specs(), 300)):
+        for i, (file, v, layout, inv, effect) in enumerate(specs):
+            path = OUT / file
+            layout(path, v, inv)
+            if effect == "scan":
+                scan(path, seed=seed + i)
+            elif effect == "photo":
+                unseen.phone_photo(path, seed=seed + i)
+            name = layout.__name__.removeprefix("layout_")
+            records.append(golden(file, v, inv, name, effect, sample_set))
+            print("wrote", path.relative_to(ROOT))
+    GOLDEN.write_bytes((json.dumps({"_about": GOLDEN_ABOUT, "invoices": records}, indent=2, ensure_ascii=False)
+                        + "\n").encode("utf-8"))
+    print("wrote", GOLDEN.relative_to(ROOT))
 
 
 if __name__ == "__main__":
-    build()
+    write_all()

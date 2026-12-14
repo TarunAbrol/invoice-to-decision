@@ -25,19 +25,19 @@ RUN_FAILED = ("Something went wrong while processing this invoice. Nothing was a
 log = logging.getLogger(__name__)
 
 SAMPLES = {
-    "01_apex_clean_po_match.pdf": "Clean PDF, PO matches",
-    "02_cobalt_services_multiline.pdf": "Services invoice, PO written as PO/2026/0155",
-    "03_brightline_partial_bill.pdf": "Part-bill on a PO already 60% billed",
-    "04_brightline_over_billing.pdf": "Next part-bill overshoots the PO",
-    "05_apex_scanned_duplicate.pdf": "Scanned re-send of an invoice already paid",
-    "06_delta_scanned_no_po.pdf": "Scan with no PO number; two open POs",
-    "07_evergreen_bank_changed.pdf": "Bank account differs from the vendor master",
-    "08_cobalt_tax_error.pdf": "GST amount is wrong",
-    "09_granite_tax_inclusive.pdf": "GST hidden inside one inclusive total",
-    "10_orion_new_layout.pdf": "Unseen layout: Document No., Central Tax, Net Payable",
-    "11_sunrise_bundled_implied_po.pdf": "One lump-sum line; PO only implied",
-    "12_delta_phone_photo.pdf": "Phone photo of a printed invoice",
-    "13_granite_missing_number.pdf": "Invoice number missing",
+    "01_litware_clean_po_match.pdf": "Clean PDF, PO matches",
+    "02_fabrikam_multiline_igst.pdf": "Services invoice, PO written as PO/2026/0155",
+    "03_northwind_cars_partial_bill.pdf": "Part-bill on a PO already 60% billed",
+    "04_northwind_cars_over_billing.pdf": "Next part-bill overshoots the PO",
+    "05_litware_scanned_duplicate.pdf": "Scanned re-send of an invoice already paid",
+    "06_graphic_design_scanned_no_po.pdf": "Scan with no PO number; two open POs",
+    "07_northwind_cars_bank_changed.pdf": "Bank account differs from the vendor master",
+    "08_fabrikam_tax_error.pdf": "GST amount is wrong",
+    "09_adatum_tax_inclusive.pdf": "GST hidden inside one inclusive total",
+    "10_contoso_new_layout.pdf": "Unseen layout: Document No., Central Tax, Net Payable",
+    "11_phone_company_bundled_implied_po.pdf": "One lump-sum line; PO only implied",
+    "12_graphic_design_phone_photo.pdf": "Phone photo of a printed invoice",
+    "13_adatum_missing_number.pdf": "Invoice number missing",
 }
 
 

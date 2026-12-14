@@ -22,13 +22,17 @@ from .config import DATA
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS vendors (
   vendor_id TEXT PRIMARY KEY, vendor_name TEXT, gstin TEXT, city TEXT, state_code TEXT,
-  bank_account TEXT, ifsc TEXT, approved TEXT, phone_on_file TEXT, payment_terms_days INTEGER);
+  bank_account TEXT, ifsc TEXT, approved TEXT, phone_on_file TEXT, payment_terms_days INTEGER, category TEXT);
 CREATE TABLE IF NOT EXISTS purchase_orders (
   po_number TEXT PRIMARY KEY, vendor_id TEXT, po_date TEXT, description TEXT,
   amount_ex_tax REAL, status TEXT);
+CREATE TABLE IF NOT EXISTS po_lines (
+  po_number TEXT, line_no INTEGER, item TEXT, quantity INTEGER, unit_price REAL, amount REAL,
+  PRIMARY KEY (po_number, line_no));
 CREATE TABLE IF NOT EXISTS ledger (
   id INTEGER PRIMARY KEY AUTOINCREMENT, vendor_id TEXT, invoice_number TEXT, invoice_date TEXT,
   po_number TEXT, subtotal REAL, tax REAL, total REAL, status TEXT, note TEXT, source_run INTEGER);
+CREATE INDEX IF NOT EXISTS ledger_by_po ON ledger (po_number);
 CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT, finished_at TEXT, duration_ms INTEGER,
   file_name TEXT, file_hash TEXT, decision TEXT, vendor TEXT, invoice_number TEXT, total REAL,
@@ -74,11 +78,12 @@ def _load_csv(c, table, path):
 def reset(db: Path):
     """Wipe everything and reload master data + seed ledger from CSV. Use before a demo."""
     with conn(db) as c:
-        for t in ("vendors", "purchase_orders", "ledger", "runs", "stages", "resolutions"):
+        for t in ("vendors", "purchase_orders", "po_lines", "ledger", "runs", "stages", "resolutions"):
             c.execute(f"DROP TABLE IF EXISTS {t}")
         c.executescript(SCHEMA)
         _load_csv(c, "vendors", DATA / "vendors.csv")
         _load_csv(c, "purchase_orders", DATA / "purchase_orders.csv")
+        _load_csv(c, "po_lines", DATA / "po_lines.csv")
         _load_csv(c, "ledger", DATA / "ledger_seed.csv")
 
 
@@ -112,6 +117,12 @@ def purchase_orders(db: Path):
     billed = ",".join(f"'{s}'" for s in BILLED_STATUSES)
     return q(db, f"""SELECT p.*, COALESCE((SELECT SUM(subtotal) FROM ledger l WHERE l.po_number = p.po_number
                 AND l.status IN ({billed})), 0) AS invoiced_to_date FROM purchase_orders p""")
+
+
+def po_lines(db: Path, po_number: str):
+    """The ordered lines of one purchase order, in line order."""
+    return q(db, "SELECT line_no, item, quantity, unit_price, amount FROM po_lines WHERE po_number=? ORDER BY line_no",
+             (po_number,))
 
 
 def ledger(db: Path):

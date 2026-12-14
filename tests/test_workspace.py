@@ -9,7 +9,7 @@ from engine.pipeline import run
 
 from conftest import ROOT, TODAY, golden, pdf
 
-INVOICE_01 = "01_apex_clean_po_match.pdf"
+INVOICE_01 = "01_litware_clean_po_match.pdf"
 
 
 @pytest.fixture

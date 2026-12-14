@@ -16,14 +16,14 @@ def ai_reads(fake_model, file, change):
 
 
 def test_a_line_item_with_no_description_still_gets_a_decision(fresh_db, fake_model):
-    file = "06_delta_scanned_no_po.pdf"                        # no PO printed: the PO is inferred from the items
+    file = "06_graphic_design_scanned_no_po.pdf"                        # no PO printed: the PO is inferred from the items
     ai_reads(fake_model, file, lambda f: f["line_items"][0].update(description=None))
     r = run(pdf(file), file, db=fresh_db, model_id="fake", today=TODAY)
     assert r["decision"] in {"APPROVE", "REVIEW"}
 
 
 def test_a_tax_line_with_no_type_goes_to_a_person(fresh_db, fake_model):
-    file = "01_apex_clean_po_match.pdf"
+    file = "01_litware_clean_po_match.pdf"
     ai_reads(fake_model, file, lambda f: f["tax_lines"][1].update(type=None))
     r = run(pdf(file), file, db=fresh_db, model_id="fake", today=TODAY)
     gst_type = next(c for c in r["checks"] if c["id"] == "gsttype")

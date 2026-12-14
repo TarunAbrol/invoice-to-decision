@@ -71,7 +71,7 @@ def header(reader_label: str, workspace: str | None = None, ocr_ok: bool = True)
   <div class="itd-brand">
     <div class="itd-logo">{icon("file", 22, "#ffffff", 2)}</div>
     <div><div class="itd-name">Invoice to Decision</div>
-         <div class="itd-tagline">Accounts payable automation · Northwind Retail Pvt Ltd</div></div>
+         <div class="itd-tagline">Accounts payable automation · Wide World Importers India</div></div>
   </div>
   <div class="itd-header-chips">{''.join(chips)}</div>
 </div>""", unsafe_allow_html=True)

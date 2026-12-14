@@ -1,16 +1,16 @@
 {
-  "_about": "Expected behaviour of the decision engine on the nine samples, processed in order 01 to 09 on a fresh workspace with today pinned to 2026-12-12. expected_decision applies whenever the invoice can be read correctly (text layer, Tesseract OCR or an AI reader). expected_decision_if_scans_unreadable applies when there is no AI reader and no Tesseract, so the two scans (05, 06) cannot be read and go to REVIEW. example_headline is from the current app: match the meaning, not the exact words. flagged_checks lists every check that set an action or was info/warn; optional_check_ids may or may not appear (sample 06's GSTIN needs repair only if a reader misreads 0 as O, which lowers confidence to 0.77). expected_decision_rules_only is what the rules reader plus Tesseract OCR actually gives (no AI): it is right on all 9 core samples but sends all 4 unseen ones to REVIEW (10/13 overall, 0 false approvals). A good AI reader should reach 13/13.",
+  "_about": "Expected behaviour of the decision engine on the 13 samples, processed in order 01 to 13 on a fresh workspace with today pinned to 2026-12-12. expected_decision applies whenever the invoice can be read correctly (text layer, Tesseract OCR or an AI reader). expected_decision_if_scans_unreadable applies when there is no AI reader and no Tesseract, so the two scans (05, 06) cannot be read and go to REVIEW. example_headline is from the current app: match the meaning, not the exact words. flagged_checks lists every check that set an action or was info/warn; optional_check_ids may or may not appear (sample 06's GSTIN needs repair only if a reader misreads 0 as O, which lowers confidence to 0.77). expected_decision_rules_only is what the rules reader plus Tesseract OCR actually gives (no AI): it is right on all 9 core samples but sends all 4 unseen ones to REVIEW (10/13 overall, 0 false approvals). A good AI reader should reach 13/13.",
   "scenario_today": "2026-12-12",
   "results": [
     {
-      "file": "01_apex_clean_po_match.pdf",
+      "file": "01_litware_clean_po_match.pdf",
       "expected_decision": "APPROVE",
-      "po_matched": "PO-2026-0141",
+      "po_matched": "PO-2026-2061",
       "po_method": "explicit",
       "confidence_approx": 1.0,
       "flagged_checks": [],
-      "example_headline": "APX-0057 from Apex Packaging Solutions Pvt Ltd matches PO-2026-0141; all checks passed.",
-      "notes": "Clean text PDF, PO printed, exact amount match.",
+      "example_headline": "LIT/2026/0203 from Litware Pvt Ltd matches PO-2026-2061; all checks passed.",
+      "notes": "Clean text PDF, PO printed, exact amount match (three lines, Rs 6,22,69,334 before GST).",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -21,14 +21,14 @@
       "expected_decision_rules_only": "APPROVE"
     },
     {
-      "file": "02_cobalt_services_multiline.pdf",
+      "file": "02_fabrikam_multiline_igst.pdf",
       "expected_decision": "APPROVE",
-      "po_matched": "PO-2026-0155",
+      "po_matched": "PO-2026-2060",
       "po_method": "explicit",
       "confidence_approx": 1.0,
       "flagged_checks": [],
-      "example_headline": "CIS-INV-2026-311 from Cobalt IT Services Pvt Ltd matches PO-2026-0155; all checks passed.",
-      "notes": "Two service lines, IGST (vendor in another state), PO printed as 'PO/2026/0155' and must normalise to PO-2026-0155.",
+      "example_headline": "FAB/2026/0211 from Fabrikam Pvt Ltd matches PO-2026-2060; all checks passed.",
+      "notes": "Six lines, IGST (vendor in Tamil Nadu, buyer in Karnataka), PO printed as 'PO/2026/2060' and must normalise to PO-2026-2060.",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -39,14 +39,14 @@
       "expected_decision_rules_only": "APPROVE"
     },
     {
-      "file": "03_brightline_partial_bill.pdf",
+      "file": "03_northwind_cars_partial_bill.pdf",
       "expected_decision": "APPROVE",
-      "po_matched": "PO-2026-0150",
+      "po_matched": "PO-2026-0015",
       "po_method": "explicit",
       "confidence_approx": 1.0,
       "flagged_checks": [],
-      "example_headline": "BL-1203 from Brightline Logistics LLP matches PO-2026-0150; all checks passed (Rs 40,000 still open on the PO).",
-      "notes": "Part-bill: PO-2026-0150 (Rs 4,00,000) already has Rs 2,40,000 billed in the seed ledger; this Rs 1,20,000 leaves Rs 40,000 open.",
+      "example_headline": "NEC/2026/0002 from Northwind Electric Cars matches PO-2026-0015; all checks passed (Rs 1,31,750 still open on the PO).",
+      "notes": "Part-bill: PO-2026-0015 (Rs 11,32,625) already has Rs 7,37,375 billed in the seed ledger (NEC/2026/0001); this Rs 2,63,500 for 20 coupes leaves Rs 1,31,750 open.",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -57,9 +57,9 @@
       "expected_decision_rules_only": "APPROVE"
     },
     {
-      "file": "04_brightline_over_billing.pdf",
+      "file": "04_northwind_cars_over_billing.pdf",
       "expected_decision": "REVIEW",
-      "po_matched": "PO-2026-0150",
+      "po_matched": "PO-2026-0015",
       "po_method": "explicit",
       "confidence_approx": 1.0,
       "flagged_checks": [
@@ -69,8 +69,8 @@
           "action": "REVIEW"
         }
       ],
-      "example_headline": "Needs a person: BL-1219 from Brightline Logistics LLP. This invoice (Rs 1,90,000) takes PO-2026-0150 to Rs 5,50,000 against a PO value of Rs 4,00,000: over by Rs 1,50,000 (tolerance Rs 1,000).",
-      "notes": "Second part-bill on PO-2026-0150. After 03 is approved it takes the PO to Rs 5,50,000: over by Rs 1,50,000. Run alone (without 03) it is over by Rs 30,000. Either way REVIEW, with options (a)/(b)/(c).",
+      "example_headline": "Needs a person: NEC/2026/0003 from Northwind Electric Cars. This invoice (Rs 4,21,600) takes PO-2026-0015 to Rs 14,22,475 against a PO value of Rs 11,32,625: over by Rs 2,89,850 (tolerance Rs 1,000).",
+      "notes": "Second part-bill on PO-2026-0015 (32 coupes, only 30 were left). After 03 is approved it takes the PO to Rs 14,22,475: over by Rs 2,89,850. Run alone (without 03) it is over by Rs 26,350. Either way REVIEW, with options (a)/(b)/(c).",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -81,9 +81,9 @@
       "expected_decision_rules_only": "REVIEW"
     },
     {
-      "file": "05_apex_scanned_duplicate.pdf",
+      "file": "05_litware_scanned_duplicate.pdf",
       "expected_decision": "REJECT",
-      "po_matched": "PO-2026-0120",
+      "po_matched": "PO-2026-2013",
       "po_method": "explicit",
       "confidence_approx": 0.9,
       "flagged_checks": [
@@ -98,8 +98,8 @@
           "action": "REVIEW"
         }
       ],
-      "example_headline": "Duplicate: APX/42 from Apex Packaging Solutions Pvt Ltd was already processed.",
-      "notes": "Scanned image only. Invoice number printed as 'APX/42' equals ledger 'APX-0042' (already paid) after normalisation. Its PO-2026-0120 is also Closed (secondary REVIEW flag). Without an LLM the scan cannot be read, so the decision is REVIEW (unreadable).",
+      "example_headline": "Duplicate: LIT-2026-179 from Litware Pvt Ltd was already processed.",
+      "notes": "Scanned image only. Invoice number printed as 'LIT-2026-179' equals ledger 'LIT/2026/0179' (already paid) after normalisation. Its PO-2026-2013 is also Closed (secondary REVIEW flag). Without a reader for scans the decision is REVIEW (unreadable).",
       "optional_check_ids": [],
       "confidence_range": [
         0.9,
@@ -110,9 +110,9 @@
       "expected_decision_rules_only": "REJECT"
     },
     {
-      "file": "06_delta_scanned_no_po.pdf",
+      "file": "06_graphic_design_scanned_no_po.pdf",
       "expected_decision": "APPROVE",
-      "po_matched": "PO-2026-0163",
+      "po_matched": "PO-2026-0022",
       "po_method": "inferred",
       "confidence_approx": 0.81,
       "flagged_checks": [
@@ -122,8 +122,8 @@
           "action": null
         }
       ],
-      "example_headline": "DOS/2026/0877 from Delta Office Supplies matches PO-2026-0163; all checks passed (PO PO-2026-0163 was inferred, not printed).",
-      "notes": "Scanned image only, no PO printed. Vendor has two open POs; PO-2026-0163 must be inferred (score about 0.90 vs 0.57 for PO-2026-0171). Confidence about 0.77-0.81 (image read x inferred PO, x0.95 more if the GSTIN needed an O->0 repair), still above the 0.70 floor. Without an LLM: REVIEW (unreadable).",
+      "example_headline": "GDI/2026/0001 from Graphic Design Institute matches PO-2026-0022; all checks passed (PO PO-2026-0022 was inferred, not printed).",
+      "notes": "Scanned image only, no PO printed. Vendor has two open POs; PO-2026-0022 must be inferred (score about 1.00 vs 0.54 for PO-2026-0013). Confidence about 0.77-0.81 (image read x inferred PO, x0.95 more if the GSTIN needed an O->0 repair), still above the 0.70 floor. Without a reader for scans: REVIEW (unreadable).",
       "optional_check_ids": [
         "gstin"
       ],
@@ -136,9 +136,9 @@
       "expected_decision_rules_only": "APPROVE"
     },
     {
-      "file": "07_evergreen_bank_changed.pdf",
+      "file": "07_northwind_cars_bank_changed.pdf",
       "expected_decision": "HOLD",
-      "po_matched": "PO-2026-0148",
+      "po_matched": "PO-2026-0020",
       "po_method": "explicit",
       "confidence_approx": 1.0,
       "flagged_checks": [
@@ -148,7 +148,7 @@
           "action": "HOLD"
         }
       ],
-      "example_headline": "Payment blocked: EFM/2026/1142 from Evergreen Facility Management Pvt Ltd fails a fraud check.",
+      "example_headline": "Payment blocked: NEC/2026/0004 from Northwind Electric Cars fails a fraud check.",
       "notes": "Bank account and IFSC differ from the vendor master and the invoice announces 'new bank account details'. HOLD outranks everything.",
       "optional_check_ids": [],
       "confidence_range": [
@@ -160,9 +160,9 @@
       "expected_decision_rules_only": "HOLD"
     },
     {
-      "file": "08_cobalt_tax_error.pdf",
+      "file": "08_fabrikam_tax_error.pdf",
       "expected_decision": "REJECT",
-      "po_matched": "PO-2026-0156",
+      "po_matched": "PO-2026-2070",
       "po_method": "explicit",
       "confidence_approx": 1.0,
       "flagged_checks": [
@@ -172,8 +172,8 @@
           "action": "REJECT"
         }
       ],
-      "example_headline": "Sent back: CIS-INV-2026-318 from Cobalt IT Services Pvt Ltd has errors the vendor must fix.",
-      "notes": "GST shown Rs 23,600 but 18% of Rs 1,20,000 is Rs 21,600. Clean text PDF, so the vendor's arithmetic is wrong: REJECT with a correction email.",
+      "example_headline": "Sent back: FAB/2026/0216 from Fabrikam Pvt Ltd has errors the vendor must fix.",
+      "notes": "GST shown Rs 19,809.20 but 18% of Rs 98,940 is Rs 17,809.20. Clean text PDF, so the vendor's arithmetic is wrong: REJECT with a correction email.",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -184,9 +184,9 @@
       "expected_decision_rules_only": "REJECT"
     },
     {
-      "file": "09_granite_tax_inclusive.pdf",
+      "file": "09_adatum_tax_inclusive.pdf",
       "expected_decision": "APPROVE",
-      "po_matched": "PO-2026-0160",
+      "po_matched": "PO-2026-1822",
       "po_method": "explicit",
       "confidence_approx": 1.0,
       "flagged_checks": [
@@ -196,8 +196,8 @@
           "action": null
         }
       ],
-      "example_headline": "GPH-2026-219 from Granite Print House matches PO-2026-0160; all checks passed.",
-      "notes": "Single tax-inclusive total of Rs 59,000. Back-calculate taxable value Rs 50,000 and GST Rs 9,000; that matches PO-2026-0160 (Rs 50,000).",
+      "example_headline": "ADC/2026/0004 from A Datum Corporation matches PO-2026-1822; all checks passed.",
+      "notes": "Single tax-inclusive total of Rs 2,00,098.50. Back-calculate taxable value Rs 1,69,575 and GST Rs 30,523.50; that matches PO-2026-1822 (Rs 1,69,575).",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -208,12 +208,12 @@
       "expected_decision_rules_only": "APPROVE"
     },
     {
-      "file": "10_orion_new_layout.pdf",
+      "file": "10_contoso_new_layout.pdf",
       "set": "unseen",
       "expected_decision": "APPROVE",
       "expected_decision_rules_only": "REVIEW",
       "expected_decision_if_scans_unreadable": "REVIEW",
-      "po_matched": "PO-2026-0175",
+      "po_matched": "PO-2026-0001",
       "po_method": "explicit",
       "confidence_approx": 1.0,
       "confidence_range": [
@@ -222,16 +222,16 @@
       ],
       "flagged_checks": [],
       "optional_check_ids": [],
-      "example_headline": "OE/DN/2026-27/0193 from Orion Electricals Pvt Ltd matches PO-2026-0175; all checks passed.",
-      "notes": "Unseen layout. Labels the rules reader doesn't know ('Document No.', 'Central Tax', 'Net Payable'), so it misses the invoice number, subtotal, tax and total. An AI reader reads it correctly: APPROVE against PO-2026-0175."
+      "example_headline": "CON/DN/2026-27/0001 from Contoso Pvt Ltd matches PO-2026-0001; all checks passed.",
+      "notes": "Unseen layout. Labels the rules reader doesn't know ('Document No.', 'Central Tax', 'Net Payable'), so it misses the invoice number, subtotal, tax and total. An AI reader reads it correctly: APPROVE against PO-2026-0001."
     },
     {
-      "file": "11_sunrise_bundled_implied_po.pdf",
+      "file": "11_phone_company_bundled_implied_po.pdf",
       "set": "unseen",
       "expected_decision": "APPROVE",
       "expected_decision_rules_only": "REVIEW",
       "expected_decision_if_scans_unreadable": "REVIEW",
-      "po_matched": "PO-2026-0178",
+      "po_matched": "PO-2026-0030",
       "po_method": "inferred",
       "confidence_approx": 0.9,
       "confidence_range": [
@@ -246,16 +246,16 @@
         }
       ],
       "optional_check_ids": [],
-      "example_headline": "SI-2026-0412 from Sunrise Interiors LLP matches PO-2026-0178; all checks passed (PO PO-2026-0178 was inferred, not printed).",
-      "notes": "One bundled lump-sum line and no PO number: the invoice only says 'against your purchase order dated 02-12-2026'. With a good reader the PO field is null, the line item's description matches PO-2026-0178 (score about 0.92, the vendor's only open PO), so the PO is inferred: APPROVE at confidence about 0.90. The rules reader's PO pattern grabs the word 'dated' as a PO number, so it says 'no such PO': REVIEW. A good example of why fixed patterns break on wording they weren't written for."
+      "example_headline": "TPC/2026/0001 from The Phone Company matches PO-2026-0030; all checks passed (PO PO-2026-0030 was inferred, not printed).",
+      "notes": "One bundled lump-sum line and no PO number: the invoice only says 'against your purchase order dated 02-12-2026'. With a good reader the PO field is null, the line matches PO-2026-0030 (the vendor's only open PO) on amount and items, so the PO is inferred: APPROVE at confidence about 0.90. The rules reader's PO pattern grabs the word 'dated' as a PO number, so it says 'no such PO': REVIEW. A good example of why fixed patterns break on wording they weren't written for."
     },
     {
-      "file": "12_delta_phone_photo.pdf",
+      "file": "12_graphic_design_phone_photo.pdf",
       "set": "unseen",
       "expected_decision": "APPROVE",
       "expected_decision_rules_only": "REVIEW",
       "expected_decision_if_scans_unreadable": "REVIEW",
-      "po_matched": "PO-2026-0171",
+      "po_matched": "PO-2026-0013",
       "po_method": "explicit",
       "confidence_approx": 0.9,
       "confidence_range": [
@@ -266,16 +266,16 @@
       "optional_check_ids": [
         "gstin"
       ],
-      "example_headline": "DOS/2026/0901 from Delta Office Supplies matches PO-2026-0171; all checks passed.",
-      "notes": "Phone photo of a printed invoice (tilted, shadowed, JPEG). PO printed. An AI vision reader should read it: APPROVE against PO-2026-0171 at confidence about 0.90. OCR quality on this photo varies."
+      "example_headline": "GDI/2026/0002 from Graphic Design Institute matches PO-2026-0013; all checks passed.",
+      "notes": "Phone photo of a printed invoice (tilted, shadowed, JPEG). PO printed. An AI vision reader should read it: APPROVE against PO-2026-0013 at confidence about 0.90. OCR quality on this photo varies."
     },
     {
-      "file": "13_granite_missing_number.pdf",
+      "file": "13_adatum_missing_number.pdf",
       "set": "unseen",
       "expected_decision": "REVIEW",
       "expected_decision_rules_only": "REVIEW",
       "expected_decision_if_scans_unreadable": "REVIEW",
-      "po_matched": "PO-2026-0182",
+      "po_matched": "PO-2026-1828",
       "po_method": "explicit",
       "confidence_approx": 1.0,
       "confidence_range": [
@@ -290,7 +290,7 @@
         }
       ],
       "optional_check_ids": [],
-      "example_headline": "Needs a person: this invoice from Granite Print House. Missing: invoice_number.",
+      "example_headline": "Needs a person: this invoice from A Datum Corporation. Missing: invoice_number.",
       "notes": "No invoice number printed at all. Every reader must return null (an AI that invents a number fails this test). Decision REVIEW: 'Missing: invoice_number'."
     }
   ]

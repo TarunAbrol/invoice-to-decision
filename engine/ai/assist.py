@@ -14,7 +14,7 @@ import json
 import re
 
 from .. import rules
-from ..config import Policy
+from ..config import BUYER, SIGN_OFF, Policy
 from ..parse import norm_invoice_no, norm_po
 from . import catalogue, limits, providers
 from .base import AILimitError, AIQuotaError, AIReadError, AIRequest, ModelSpec, load_json_object
@@ -22,7 +22,6 @@ from .base import AILimitError, AIQuotaError, AIReadError, AIRequest, ModelSpec,
 AI_DRAFT_LABEL = "AI draft: review before sending"
 DISCARDED_NOTE = "AI draft discarded: it mentioned details not in the invoice."
 AMOUNT_SLACK = 1.0      # rupees: a draft may round an amount, not change it
-SIGN_OFF = "Thanks,\nAccounts Payable, Northwind Retail"
 
 # What the email must ask the vendor for, by why the invoice needs the vendor (vendor_reason).
 ASKS = {
@@ -42,12 +41,12 @@ PO_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["po_n
              "properties": {"po_number": {"type": "string", "description": 'One of the listed PO numbers, or "none"'},
                             "reason": {"type": "string", "description": "One sentence a reviewer can check"}}}
 
-EMAIL_PROMPT = """You write short, polite emails from the accounts-payable team of Northwind Retail to vendors.
+EMAIL_PROMPT = """You write short, polite emails from the accounts-payable team of {company} to vendors.
 
 Write one email to {vendor} about the invoice described in the facts below. {ask}
 Use only these facts. Do not invent amounts, invoice numbers, PO numbers, dates, names or deadlines. Write any
 amount exactly as the facts write it (for example Rs 1,60,000). Keep it under 150 words, in plain English,
-and end with "Thanks," and "Accounts Payable, Northwind Retail" on separate lines.
+and end with "Thanks," and "Accounts Payable, {company}" on separate lines.
 
 Return JSON with "subject" and "body".
 
@@ -145,9 +144,9 @@ def template_email(result: dict) -> str:
 AMOUNT = re.compile(r"(?:₹|\bRs\.?|\bINR)\s*(?P<marked>\d[\d,]*(?:\.\d+)?)"
                     r"|(?<![\w/.,-])(?P<plain>\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+\.\d{2})(?![\w/-])"
                     r"|(?<![\w/.,-])(?P<word>\d+)\s*(?:rupees|/-)", re.I)
-# A word made of letters, digits, - and / (invoice and PO numbers such as BL-1219 or OE/DN/2026-27/0193)
+# A word made of letters, digits, - and / (invoice and PO numbers such as NEC/2026/0003 or CON/DN/2026-27/0001)
 WORD = re.compile(r"(?<![\w/-])[A-Za-z0-9]+(?:[-/][A-Za-z0-9]+)*(?![\w/-])")
-# A PO number written with a space: "PO 2026/0150", "PO No. 2026-150"
+# A PO number written with a space: "PO 2026/0015", "PO No. 2026-15"
 PO_WITH_SPACE = re.compile(r"\bPO[\s#:.]+(?:No\.?\s*)?20\d{2}\s*[-/]?\s*\d{1,5}\b", re.I)
 TEXT_DATE = re.compile(r"\d{1,2}[-/][A-Za-z]{3,9}[-/]\d{2,4}")   # 4-Dec-2026
 # Any other run of 3 or more digits standing on its own ("175000", "invoice 98765"): not part of a date,
@@ -184,7 +183,7 @@ def _is_number_id(word: str) -> bool:
 
 def _identifiers(text: str) -> list[tuple[str, str]]:
     """(as written, normalised) for each invoice or PO number in the text, in order, without repeats.
-    Normalised the way the duplicate check compares numbers: APX/42 and APX-0042 are the same."""
+    Normalised the way the duplicate check compares numbers: LIT-2026-179 and LIT/2026/0179 are the same."""
     words = [m.group(0) for m in PO_WITH_SPACE.finditer(text)]
     words += [w for w in WORD.findall(text) if _is_number_id(w)]
     seen, found = set(), []
@@ -221,7 +220,7 @@ def fact_check(draft: str, facts: dict) -> list[str]:
     problems = [f"amount {shown}" for shown, value in _amounts(draft)
                 if not any(abs(value - known) <= AMOUNT_SLACK for known in known_amounts)]
     problems += [f"number {shown}" for shown, key in _identifiers(draft) if key not in known_ids]
-    # a bare figure is fine if it is a known amount, or the digits of a known number (1219 from BL-1219)
+    # a bare figure is fine if it is a known amount, or the digits of a known number (0003 from NEC/2026/0003)
     known_digits = {d.lstrip("0") for d in re.findall(r"\d+", known_text)}
     problems += [f"number {digits}" for digits in _bare_numbers(draft)
                  if digits.lstrip("0") not in known_digits
@@ -272,7 +271,8 @@ def draft_vendor_email(model_id: str, facts: dict) -> dict:
     {text, ok, discarded, problems, note}: text is the draft when ok; otherwise show the template and the note.
     Raises AIReadError if model_id isn't an available model (then only the template is offered)."""
     spec = _available_spec(model_id)
-    prompt = EMAIL_PROMPT.format(vendor=facts.get("vendor") or "the vendor", ask=facts.get("ask", ""),
+    prompt = EMAIL_PROMPT.format(company=BUYER["name"], vendor=facts.get("vendor") or "the vendor",
+                                 ask=facts.get("ask", ""),
                                  facts=json.dumps(facts, indent=2, ensure_ascii=False))
     try:
         text = _ask(spec, prompt, EMAIL_SCHEMA, "vendor_email", _parse_email)

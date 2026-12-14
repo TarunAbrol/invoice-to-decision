@@ -8,9 +8,9 @@ from engine.pipeline import run
 
 from conftest import TODAY, golden, pdf
 
-FILES = {"01": "01_apex_clean_po_match.pdf", "03": "03_brightline_partial_bill.pdf",
-         "04": "04_brightline_over_billing.pdf", "05": "05_apex_scanned_duplicate.pdf",
-         "07": "07_evergreen_bank_changed.pdf", "13": "13_granite_missing_number.pdf"}
+FILES = {"01": "01_litware_clean_po_match.pdf", "03": "03_northwind_cars_partial_bill.pdf",
+         "04": "04_northwind_cars_over_billing.pdf", "05": "05_litware_scanned_duplicate.pdf",
+         "07": "07_northwind_cars_bank_changed.pdf", "13": "13_adatum_missing_number.pdf"}
 
 
 def process(db, key):
@@ -28,15 +28,15 @@ def po_remaining(db, po_number):
 
 
 def test_partial_approval_uses_up_the_rest_of_the_po(fresh_db):
-    """SPEC §6 check: process 03 then 04, approve partial on 04 -> PO-2026-0150 has nothing left."""
+    """SPEC §6 check: process 03 then 04, approve partial on 04 -> PO-2026-0015 has nothing left."""
     assert process(fresh_db, "03")["decision"] == "APPROVE"
     r04 = process(fresh_db, "04")
     assert r04["decision"] == "REVIEW"
-    left_before = po_remaining(fresh_db, "PO-2026-0150")
+    left_before = po_remaining(fresh_db, "PO-2026-0015")
     assert "approve_partial" in item(fresh_db, r04["run_id"])["actions"]
 
     done = queue.resolve(fresh_db, r04["run_id"], "approve_partial", "Pay what the PO still covers")
-    assert po_remaining(fresh_db, "PO-2026-0150") == pytest.approx(0)
+    assert po_remaining(fresh_db, "PO-2026-0015") == pytest.approx(0)
     row = store.ledger(fresh_db)[-1]
     assert row["status"] == "Approved (partial)"
     assert row["subtotal"] == pytest.approx(left_before)
@@ -156,11 +156,11 @@ def ledger_rows_for(db, invoice_number):
 
 def test_the_same_invoice_cant_be_released_twice_from_the_queue(fresh_db):
     first, second = process(fresh_db, "07"), process(fresh_db, "07")      # processed twice before either was resolved
-    queue.resolve(fresh_db, first["run_id"], "release", "Called Evergreen on the master number", confirmed_call=True)
+    queue.resolve(fresh_db, first["run_id"], "release", "Called the vendor on the master number", confirmed_call=True)
     with pytest.raises(ValueError, match="already in the ledger"):
-        queue.resolve(fresh_db, second["run_id"], "release", "Called Evergreen on the master number",
+        queue.resolve(fresh_db, second["run_id"], "release", "Called the vendor on the master number",
                       confirmed_call=True)
-    assert len(ledger_rows_for(fresh_db, "EFM/2026/1142")) == 1             # paid once
+    assert len(ledger_rows_for(fresh_db, "NEC/2026/0004")) == 1             # paid once
     assert item(fresh_db, second["run_id"])["resolutions"] == []            # still open: reject it as a duplicate
 
 

@@ -13,7 +13,7 @@ from engine.pipeline import run
 
 from conftest import TODAY, fake_spec, golden, pdf
 
-INVOICE_01 = "01_apex_clean_po_match.pdf"
+INVOICE_01 = "01_litware_clean_po_match.pdf"
 QUOTA_NOTICE = "Fake reader is busy or out of today's free quota. Used the rules reader; try another model."
 
 
@@ -77,7 +77,7 @@ def test_image_models_get_at_most_two_small_pages(fake_model):
 def test_invalid_output_gets_one_repair_request(fake_model):
     fake_model["replies"] = ["this is not json", valid_json()]
     result = read_with_ai("fake", pdf(INVOICE_01), [], "")
-    assert result.fields.invoice_number == "APX-0057"
+    assert result.fields.invoice_number == "LIT/2026/0203"
     reader = fake_model["readers"][0]
     assert len(reader.requests) == 2
     assert reader.repair_notes[1].startswith("Your output failed validation:")
@@ -108,7 +108,7 @@ def ai_usage(ai):
 
 def test_unseen_layout_approves_when_rules_reader_finds_nothing_to_compare(fresh_db, fake_model):
     # Sample 10: the rules reader can't find the number or total, so those are unconfirmed, not disagreements.
-    r = run(pdf("10_orion_new_layout.pdf"), "10.pdf", db=fresh_db, model_id="fake", today=TODAY)
+    r = run(pdf("10_contoso_new_layout.pdf"), "10.pdf", db=fresh_db, model_id="fake", today=TODAY)
     assert r["decision"] == "APPROVE"
     consensus = checks_by_id(r)["consensus"]
     assert (consensus["outcome"], consensus["action"]) == ("info", None)

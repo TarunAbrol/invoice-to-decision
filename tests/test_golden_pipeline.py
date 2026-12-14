@@ -30,9 +30,9 @@ def test_samples_01_to_13_give_labelled_results(fresh_db):
 
 def test_missing_subtotal_goes_to_review_without_crashing(fresh_db):
     # Regression: _explain once crashed looking for over-billing data when no subtotal was read.
-    fields = golden("01_apex_clean_po_match.pdf")
+    fields = golden("01_litware_clean_po_match.pdf")
     fields.update(subtotal=None, tax_total=None)
-    r = run(pdf("01_apex_clean_po_match.pdf"), "01.pdf", db=fresh_db, today=TODAY, fields_override=fields)
+    r = run(pdf("01_litware_clean_po_match.pdf"), "01.pdf", db=fresh_db, today=TODAY, fields_override=fields)
     assert r["decision"] == "REVIEW"
     amount = next(c for c in r["checks"] if c["id"] == "amount")
     assert "over_by" not in amount["data"]

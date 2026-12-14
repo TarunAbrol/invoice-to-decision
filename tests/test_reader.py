@@ -29,7 +29,7 @@ def test_read_pdf_rejects_garbage():
         reader.read_pdf(b"this is not a pdf at all")
 
 
-SCAN = "05_apex_scanned_duplicate.pdf"
+SCAN = "05_litware_scanned_duplicate.pdf"
 
 
 @requires_tesseract

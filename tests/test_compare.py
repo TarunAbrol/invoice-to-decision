@@ -5,7 +5,7 @@ from engine import compare, workspace
 
 from conftest import TODAY, fake_spec, pdf
 
-INVOICE_01 = "01_apex_clean_po_match.pdf"
+INVOICE_01 = "01_litware_clean_po_match.pdf"
 
 
 @pytest.fixture

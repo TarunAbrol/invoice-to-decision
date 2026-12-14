@@ -18,7 +18,7 @@ def held_run(tmp_path, monkeypatch):
     """Sample 07 (changed bank account, HOLD) already processed in workspace WS."""
     monkeypatch.setattr(workspace, "WORKSPACES", tmp_path)
     db = workspace.open_workspace(WS)
-    file = "07_evergreen_bank_changed.pdf"
+    file = "07_northwind_cars_bank_changed.pdf"
     r = run(pdf(file), file, db=db, today=TODAY, fields_override=golden(file))
     assert r["decision"] == "HOLD"
     return db, r["run_id"]
@@ -27,19 +27,19 @@ def held_run(tmp_path, monkeypatch):
 @pytest.fixture
 def po_review(tmp_path, monkeypatch, fake_model):
     """Sample 11 read by the rules reader (REVIEW: no PO matched) in workspace WS, with the fake AI model
-    answering the helpers: it suggests PO-2026-0178 and drafts an email from the facts."""
+    answering the helpers: it suggests PO-2026-0030 and drafts an email from the facts."""
     monkeypatch.setattr(workspace, "WORKSPACES", tmp_path)
     db = workspace.open_workspace(WS)
-    file = "11_sunrise_bundled_implied_po.pdf"
+    file = "11_phone_company_bundled_implied_po.pdf"
     r = run(pdf(file), file, db=db, today=TODAY)
     assert r["decision"] == "REVIEW"
 
     def answer(request):
         if request.schema_name == "po_suggestion":
-            return json.dumps({"po_number": "PO-2026-0178", "reason": "Same glass-partition work; amount equals "
+            return json.dumps({"po_number": "PO-2026-0030", "reason": "Same USB flash drives; amount equals "
                                                                       "the PO balance."})
-        return json.dumps({"subject": "Which PO is SI-2026-0412 for?",
-                           "body": fake_model.get("draft_body", "Please tell us the PO for SI-2026-0412.")})
+        return json.dumps({"subject": "Which PO is TPC/2026/0001 for?",
+                           "body": fake_model.get("draft_body", "Please tell us the PO for TPC/2026/0001.")})
     fake_model["assist"] = answer
     return db, r["run_id"], fake_model
 
@@ -102,13 +102,13 @@ def test_accepting_a_suggested_po_from_the_queue(po_review):
     app = open_app("fake")
     assert app.radio(key=f"action-{run_id}").options == ["Approve", "Reject"]   # nothing to accept yet
     click(app, f"suggest-{run_id}")
-    assert any("Suggested: PO-2026-0178. Reason: Same glass-partition work" in i.value for i in app.info)
+    assert any("Suggested: PO-2026-0030. Reason: Same USB flash drives" in i.value for i in app.info)
     app.radio(key=f"action-{run_id}").set_value("accept_suggestion")
-    app.text_area(key=f"reason-{run_id}").input("Same work as the glass partition PO")
+    app.text_area(key=f"reason-{run_id}").input("Same items as the flash drive PO")
     submit(app, run_id)
     assert not app.exception
     assert queue.open_items(db) == []
-    assert store.ledger(db)[-1]["po_number"] == "PO-2026-0178"
+    assert store.ledger(db)[-1]["po_number"] == "PO-2026-0030"
     assert any("suggested PO" in s.value for s in app.success)
 
 
@@ -117,11 +117,11 @@ def test_a_checked_ai_draft_is_labelled_and_a_bad_one_is_discarded(po_review):
     app = open_app("fake")
     click(app, f"qdraft-{run_id}")
     assert any(assist.AI_DRAFT_LABEL in m.value for m in app.markdown)
-    assert any("Please tell us the PO for SI-2026-0412." in c.value for c in app.code)
+    assert any("Please tell us the PO for TPC/2026/0001." in c.value for c in app.code)
     fake["draft_body"] = "We have approved Rs 5,00,000."
     click(app, f"qdraft-{run_id}")
     assert any(assist.DISCARDED_NOTE in i.value for i in app.info)
-    assert any("Which purchase order does SI-2026-0412" in c.value for c in app.code)   # the template stays
+    assert any("Which purchase order does TPC/2026/0001" in c.value for c in app.code)   # the template stays
 
 
 def test_without_an_ai_reader_only_the_template_is_offered(po_review):
@@ -133,14 +133,14 @@ def test_without_an_ai_reader_only_the_template_is_offered(po_review):
     app.text_area(key=f"reason-{run_id}").input("Vendor must confirm the PO")
     submit(app, run_id)
     assert queue.open_items(db) == []
-    assert any("Which purchase order does SI-2026-0412" in c.value for c in app.code)   # the email to send
+    assert any("Which purchase order does TPC/2026/0001" in c.value for c in app.code)   # the email to send
 
 
 def test_reset_forgets_ai_drafts_and_suggestions_so_new_runs_dont_inherit_them(held_run):
     _, run_id = held_run
     app = open_app()
-    old = {f"draft-{run_id}-result": {"ok": True, "text": "Dear Cobalt..."}, f"qdraft-{run_id}-result": {"ok": False},
-           f"suggestion-{run_id}": {"po_number": "PO-2026-0178", "reason": "old"}}
+    old = {f"draft-{run_id}-result": {"ok": True, "text": "Dear Fabrikam..."}, f"qdraft-{run_id}-result": {"ok": False},
+           f"suggestion-{run_id}": {"po_number": "PO-2026-0030", "reason": "old"}}
     for key, value in old.items():
         app.session_state[key] = value
     next(b for b in app.button if b.label == "Reset demo data").click().run()

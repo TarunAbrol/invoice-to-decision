@@ -13,10 +13,12 @@ DB_PATH = Path(os.environ.get("INVOICE_DB", DATA / "runs.db"))
 
 # The company receiving the invoices (the "buyer"). Invoices must be addressed to this GSTIN.
 BUYER = {
-    "name": "Northwind Retail Pvt Ltd",
-    "gstin": "29AACCN4821K1Z9",
+    "name": "Wide World Importers India Pvt Ltd",
+    "gstin": "29AAACW4127K1Z3",
     "state_code": "29",  # Karnataka
 }
+# How emails to vendors are signed.
+SIGN_OFF = f"Thanks,\nAccounts Payable, {BUYER['name']}"
 
 GST_RATE = 0.18
 
