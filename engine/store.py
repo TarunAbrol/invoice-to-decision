@@ -20,6 +20,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import db as database
+from . import teams
 from .config import DATA
 
 SCHEMA = """
@@ -87,6 +88,7 @@ def reset(db: Path):
     """Start the workspace again: delete its runs (with their stages and resolutions) and the ledger rows its
     approvals added. Master data stays, so a company's own imported suppliers and POs survive a reset. A local
     file on the demo company is wiped and reloaded from CSV instead (also how a new file is made)."""
+    teams.require_admin(db, "reset the workspace")
     if database.is_postgres(db):
         with conn(db) as c:
             c.execute("DELETE FROM ledger WHERE tenant_id = goodinvoice.my_company() AND source_run IS NOT NULL")

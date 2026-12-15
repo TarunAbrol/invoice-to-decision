@@ -51,6 +51,18 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def role_of(db) -> str:
+    """admin or clerk: the role of the person working on this workspace. A local file is one person, an Admin."""
+    return getattr(db, "role", "admin")
+
+
+def require_admin(db, what: str) -> None:
+    """Raise NotAllowed unless the person working on db is an Admin. what finishes "Only an Admin can ..."."""
+    # the screens hide what a Clerk can't do; this stops it even if a screen showed it by mistake
+    if role_of(db) != "admin":
+        raise NotAllowed(f"Only an Admin can {what}.")
+
+
 def who(db) -> str:
     """The name to record for something done on this workspace: the signed-in person, or You in a local file."""
     return (db.name if isinstance(db, database.Tenant) else "") or "You"

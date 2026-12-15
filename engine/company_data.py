@@ -70,6 +70,7 @@ def company(db) -> dict:
 def set_company(db, name: str, ap_email: str = "") -> None:
     """Change the company the invoices are billed to, and its AP mailbox (optional). Raises ValueError with a
     message for the person."""
+    teams.require_admin(db, "change the company")
     name = (name or "").strip()
     ap_email = (ap_email or "").strip().lower()
     # a blank name would leave the checks and emails saying nothing about who is billed
@@ -253,6 +254,7 @@ def validate_import(vendors_csv: str, pos_csv: str) -> list[str]:
 def import_own_data(db, vendors_csv: str, pos_csv: str) -> list[str]:
     """Replace the workspace's suppliers and POs with these files, in one transaction. Returns the problems
     found; if there are any, nothing is changed."""
+    teams.require_admin(db, "import suppliers and POs")
     errors, vendor_rows, po_rows = _parse(vendors_csv, pos_csv)
     if errors:
         return errors
@@ -275,6 +277,7 @@ def import_own_data(db, vendors_csv: str, pos_csv: str) -> list[str]:
 
 def use_demo_data(db) -> None:
     """Go back to the demo company: its name (the sample invoices are billed to it), suppliers and POs."""
+    teams.require_admin(db, "switch to the demo data")
     store.ensure(db)
     with store.conn(db) as c:
         _clear_workspace(c, db)
