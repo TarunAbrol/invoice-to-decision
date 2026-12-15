@@ -25,8 +25,21 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | M8 | Polish + README | done (How it works tab, dashboard KPIs, DEMO_TODAY, README, phone layout, screenshot) |
 
 | R2 | Round 2: WWI India data, storage layer, Supabase schema + RLS, company + CSV import, sign-in (email + demo guest), pages UI, blank new accounts | live on Supabase (project goodinvoice); CI green |
+| R3 | Round 3 (SPEC section 15): mixed PDFs read page by page, sample 14, email intake (per-account forwarding address on one Gmail, sample emails, PO from the email) | built on branch `v3`; rules reader 11/14, 0 false approvals |
 
-## Next (round 2, 2026-12-15)
+## Next (round 3, 2026-12-15)
+- Built on branch `v3` (not yet merged): a page with almost no text and a picture covering at least a quarter
+  of it is read with OCR, the rest from the text layer (method "mixed"); sample 14 (cover letter + scanned
+  invoice) approves; the old reader would HOLD it. Email intake: `engine/mail.py` (parse), `engine/mailbox.py`
+  (read-only IMAP, Gmail `X-GM-RAW deliveredto:` search), `engine/inbox.py` (storage, limits, sample emails),
+  `ui/email_source.py`. The real mailbox address is only in Streamlit Secrets, never in the repo.
+- To do before merging: apply `supabase/migrations/20261216000001_goodinvoice_inbox.sql` to project
+  `goodinvoice` (check the default code, RLS and a rolled-back insert as the authenticated role).
+- Owner: create the app password for the app's Gmail, add `INBOX_ADDRESS` and `INBOX_APP_PASSWORD` to the
+  Streamlit secrets, add a Gmail filter (`filename:pdf`, never send to Spam), then forward a test invoice.
+- After the secrets are set: confirm the Gmail search finds a forwarded email on the live app.
+
+## Round 2 (2026-12-15)
 - Done: Supabase project `goodinvoice` (migrations, advisors, live RLS check), Secrets set by the owner, `v2`
   merged into `main`. Live check: demo data loaded (13 suppliers, 2,074 POs, 8,367 PO lines, 2,017 ledger rows),
   Try the demo works, sample 06 APPROVE with the AI reader + OCR cross-check.

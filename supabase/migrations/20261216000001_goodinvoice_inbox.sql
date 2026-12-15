@@ -29,6 +29,7 @@ create index inbox_tenant_received_idx on goodinvoice.inbox (tenant_id, received
 
 alter table goodinvoice.inbox enable row level security;
 grant select, insert, delete on goodinvoice.inbox to authenticated;
+grant usage on sequence goodinvoice.inbox_id_seq to authenticated;   -- as for the round-2 tables
 create policy inbox_select on goodinvoice.inbox
   for select to authenticated using (tenant_id = (select auth.uid()));
 create policy inbox_insert on goodinvoice.inbox

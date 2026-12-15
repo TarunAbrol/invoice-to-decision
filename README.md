@@ -1,6 +1,7 @@
 # Invoice to Decision
 
-**Vendor invoice PDF in, reasoned accounts-payable decision out.** A clerk uploads an invoice; the app reads it,
+**Vendor invoice PDF in, reasoned accounts-payable decision out.** A clerk forwards an invoice email to the app
+or uploads the PDF; the app reads it,
 checks it against the vendor master, the purchase orders and the payment ledger, and returns **Approve**,
 **Needs review**, **Reject** or **Hold**, with the reasons, the next action and, when the vendor has to fix
 something, the email to send. An AI model of your choice reads the invoice; the rules make every decision.
@@ -31,13 +32,13 @@ Every check returns an outcome and, if it matters, an action. The strictest acti
 
 | Stage | Checks | If a check fails |
 |---|---|---|
-| Read | Text layer, or OCR / page image for scans | Review if nothing is readable |
+| Read | Each page from its text layer; OCR (or the AI reader) for scanned pages. One PDF can mix both | Review if nothing, or a scanned page, can't be read |
 | Extract | Rules reader always; AI reader when one is chosen. The two are cross-checked | Review if they disagree |
 | Validate | Required fields; GSTIN format and checksum (with OCR repair); billed to our GSTIN; lines sum; GST = 18%; subtotal + GST = total; CGST+SGST vs IGST by state; invoice date | Reject for vendor errors on a clean PDF; Review if the read was OCR or the readers disagreed |
 | Vendor & bank | Vendor found by GSTIN; approved; bank account and IFSC match the master | Review (unknown or unapproved); **Hold** (GSTIN or bank mismatch) |
 | Duplicates | Same vendor and same number however it is written (APX/42 = APX-0042); or same amount within 7 days | Reject (exact); Review (possible) |
-| Purchase order | Printed PO, or one inferred from amount and items with a clear margin; PO open; billing stays within the PO value plus tolerance (the lower of 1% or Rs 1,000) | Review, with options for over-billing |
-| Decide | Strictest action; read confidence (OCR, repaired GSTIN, inferred PO, reader disagreement); an approval needs at least 70% | |
+| Purchase order | Printed PO; else the one PO of this vendor's that the email names; else one inferred from amount and items with a clear margin; PO open; billing stays within the PO value plus tolerance (the lower of 1% or Rs 1,000) | Review, with options for over-billing |
+| Decide | Strictest action; read confidence (OCR, repaired GSTIN, PO inferred or taken from the email, reader disagreement); an approval needs at least 70% | |
 
 The **How it works** tab in the app shows the same rules, the confidence factors and the decision order.
 
@@ -46,6 +47,21 @@ vendor email sent, and so on) needs a written reason and is kept in the run's au
 totals the workspace: invoices processed, the share auto-approved, value approved, value blocked by a hold,
 duplicates prevented, AI spend and an estimate of hours saved (auto-approvals × 6 minutes, an assumption you
 can change in the sidebar).
+
+## Invoices by email
+
+Each account has its own forwarding address on one shared Gmail mailbox (`inbox+<code>@gmail.com`, where the
+code is the account's). Forward an invoice to it, then press **Check mail** in Process invoice (it also checks
+once when the page opens). The app reads the mailbox over IMAP, read-only, picks up only the emails sent to that
+account's address, and keeps each PDF attached (up to 5 per email, 5 MB each) with the sender, the subject, the
+first lines of the body and any PO the email names (`PO-2026-0022`, `PO 2026/22` and so on). Forwarded emails
+work, inline or as an attachment. Pick one and press **Run process**: the Read stage notes "From email: <sender>",
+the decision card shows a **From email** chip, and when the invoice prints no PO but the email names exactly one
+of this vendor's POs, that PO is matched (confidence ×0.9, as for an inferred PO). A PO printed on the invoice
+always wins; if the email names a different one, the run says so.
+
+The demo company also has four sample emails, so the flow can be tried without sending anything. Storage is
+capped at 25 MB per account and 200 MB in all; an email over the cap is listed but not kept.
 
 ## AI design: the AI reads; the rules decide
 
@@ -65,7 +81,7 @@ can change in the sidebar).
 
 ## The sample invoices
 
-Thirteen labelled invoices: nine familiar ones the rules were written for, and four unseen ones they weren't.
+Fourteen labelled invoices: ten familiar ones the rules were written for, and four unseen ones they weren't.
 
 | # | What it tests | Expected |
 |---|---|---|
@@ -82,24 +98,25 @@ Thirteen labelled invoices: nine familiar ones the rules were written for, and f
 | 11 | One bundled line and no PO number | Approve with an AI reader (PO inferred); Needs review with rules alone |
 | 12 | Phone photo of a printed invoice | Approve with an AI reader; Needs review with rules alone |
 | 13 | No invoice number printed | Needs review with every reader (a reader that invents a number fails) |
+| 14 | A typed cover letter, then the invoice as a scan, in one PDF | Approve (letter from its text layer, invoice with OCR) |
 
 Before a demo, press **Reset** in Settings. Approvals post to the ledger, so run order matters for
 03 and 04, and re-running an approved invoice is correctly caught as a duplicate.
 
 ## Accuracy
 
-Measured on the 13 samples with `python -m engine.evaluate` (the Accuracy tab shows the same table, a confusion
+Measured on the 14 samples with `python -m engine.evaluate` (the Accuracy tab shows the same table, a confusion
 matrix and per-field results):
 
-| Reader | Familiar (01-09) | Unseen (10-13) | Total | False approvals | Field accuracy | Median time | Cost per invoice |
+| Reader | Familiar (01-09, 14) | Unseen (10-13) | Total | False approvals | Field accuracy | Median time | Cost per invoice |
 |---|---|---|---|---|---|---|---|
-| Rules + OCR, no AI | 9/9 | 1/4 | 10/13 | 0 | 92% | 0.15 s | free |
+| Rules + OCR, no AI | 10/10 | 1/4 | 11/14 | 0 | 91% | 0.21 s | free |
 
 Rules alone handle every familiar invoice and send the unfamiliar ones for review, never approving one they
 can't read. AI readers are scored the same way once their keys are set (`--reader claude-haiku`, or any id
 from `config/models.toml`), and their results are added to the Accuracy tab's comparison. With an AI reader the
-target is 13/13 with no false approvals. One note: where Tesseract misreads sample 12's photo (version 5.4 does),
-the cross-check sees a disagreement and sends it for review, so even a perfect AI reader scores 12/13 there.
+target is 14/14 with no false approvals. One note: where Tesseract misreads sample 12's photo (version 5.4 does),
+the cross-check sees a disagreement and sends it for review, so even a perfect AI reader scores 13/14 there.
 That is the safe outcome.
 
 ## Run it locally
@@ -112,13 +129,15 @@ streamlit run app.py                 # opens http://localhost:8501
 ```
 
 - **OCR for scanned PDFs:** install Tesseract (`brew install tesseract`, `sudo apt install tesseract-ocr`, or
-  the UB Mannheim build on Windows). Without it, scans are read by the AI reader, or go to review.
+  the UB Mannheim build on Windows). Without it, scanned pages are read by the AI reader, or go to review.
 - **AI readers:** set the keys you have as environment variables or in `.streamlit/secrets.toml` (never
   committed): `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`.
   Optional: `AI_DEFAULT_MODEL` (e.g. `claude-haiku`), `AI_DAILY_LIMIT` (fresh AI calls per day, default 200),
   `UPLOAD_PASSCODE` (protects uploads; the samples never need it), `DEMO_TODAY` (an ISO date that pins "today"
   so the samples never age out of the 180-day date check), `SHOW_UNTESTED = "true"` (also list models that
   haven't passed the accuracy check yet, under "Experimental").
+- **Email intake:** `INBOX_ADDRESS` and `INBOX_APP_PASSWORD` (see Deploy). Without them, the Email source still
+  shows the demo company's sample emails.
 
 Tests and checks (no keys and no network needed):
 
@@ -145,6 +164,11 @@ secrets; see `.streamlit/secrets.toml.example`. On first start the app loads the
 accounts idle for 7 days are removed. Without these settings the app runs in local mode: no sign-in, and each
 browser gets a private SQLite workspace remembered by a cookie.
 
+**Email intake (Gmail).** Create a Gmail account just for the app, turn on 2-Step Verification, and create an
+app password (Google Account → Security → App passwords). Add a filter for `filename:pdf` with "Never send it
+to Spam". Then add `INBOX_ADDRESS` (the Gmail address) and `INBOX_APP_PASSWORD` (the 16-letter app password)
+to the app's secrets. The mailbox is only read, never changed.
+
 ## Layout
 
 ```
@@ -155,7 +179,11 @@ engine/accounts.py        guest and email accounts, sessions (tokens stored hash
 engine/company_data.py    your company, CSV import of suppliers and POs, back to the demo company
 engine/pipeline.py        the seven stages, the decision, confidence and explanations
 engine/rules.py           every check
-engine/reader.py          text layer or OCR; renders scanned pages
+engine/reader.py          each page from its text layer or with OCR; renders scanned pages
+engine/mail.py            parses an email: PDF attachments, forwarded emails, PO references
+engine/mailbox.py         checks the Gmail mailbox over read-only IMAP
+engine/inbox.py           the emails each account has kept, and the sample emails
+ui/email_source.py        the Email source in Process invoice
 engine/extract.py         rules reader, AI reader and the cross-check
 engine/ai/                provider-agnostic AI layer: catalogue, providers, cache, daily limits, helpers
 engine/queue.py           work-queue actions
@@ -166,13 +194,15 @@ supabase/migrations/      the Postgres schema and its row-level security policie
 config/models.toml        the AI model catalogue
 data/*.csv                vendor master, purchase orders, seed ledger (built from Wide World Importers; see
                           data/wwi/NOTICE.md)
+data/sample_emails.json   the demo company's four sample emails
 invoices/, fixtures/      sample invoices, their printed values and expected decisions
 tests/                    pytest suite
 ```
 
 ## Limitations and next steps
 
-- **Email inbox intake:** read invoices from an AP mailbox instead of uploads.
+- **Email is checked on demand**, from one shared demo mailbox, and only Gmail is supported. A production
+  version would use the company's own AP mailbox and check it on a schedule.
 - **ERP posting:** post approved invoices to the ERP instead of the demo ledger.
 - **3-way match:** check goods receipts as well as the PO before paying.
 - **Vendor portal for bank changes:** let vendors request bank-detail changes through a verified process, so a
