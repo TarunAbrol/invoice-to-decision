@@ -5,8 +5,9 @@ ai_usage    = fresh AI reads per day, for the daily limit that protects the owne
 ai_failures = quota errors per model per day; a model with 3 is hidden for the rest of the day.
 eval_runs   = accuracy evaluations, one row per reader per run.
 accounts    = who can sign in (guest or email), and sessions = their sign-in cookies, stored hashed (accounts.py).
-              The company profile lives on the same row (in Supabase it is the account's own; a local
-              workspace keeps its own in store.py).
+companies   = who owns the work: name, AP email, goodinvoice address, demo or own data; members = which company
+              each account works in and as what (Admin or Clerk); invites = emails asked to join (teams.py).
+              A local workspace without sign-in keeps its company profile in its own file (store.py).
 """
 from __future__ import annotations
 
@@ -32,6 +33,19 @@ CREATE TABLE IF NOT EXISTS accounts (
   email TEXT, display_name TEXT, created_at TEXT, last_seen_at TEXT,
   company_name TEXT NOT NULL DEFAULT 'Wide World Importers',
   uses_own_data INTEGER NOT NULL DEFAULT 0, inbox_code TEXT UNIQUE);
+CREATE TABLE IF NOT EXISTS companies (
+  id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))), name TEXT NOT NULL DEFAULT '',
+  ap_email TEXT NOT NULL DEFAULT '', uses_own_data INTEGER NOT NULL DEFAULT 0,
+  inbox_code TEXT UNIQUE DEFAULT (lower(hex(randomblob(6)))), created_at TEXT, updated_by TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS members (
+  account_id TEXT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+  company_id TEXT NOT NULL REFERENCES companies (id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('admin', 'clerk')), added_at TEXT);
+CREATE TABLE IF NOT EXISTS invites (
+  id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  company_id TEXT NOT NULL REFERENCES companies (id) ON DELETE CASCADE, email TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin', 'clerk')), invited_by TEXT, created_at TEXT, expires_at TEXT,
+  UNIQUE (company_id, email));
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
   created_at TEXT, expires_at TEXT);
