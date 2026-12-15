@@ -33,6 +33,8 @@ def postgres_columns() -> dict[str, set[str]]:
     for name, body in re.findall(r"create table goodinvoice\.(\w+) \((.*?)\n\);", SQL, re.S):
         words = [p.strip().split()[0] for p in _split_top_level(body) if p.strip()]
         tables[name] = {w for w in words if w not in ("unique", "primary", "constraint", "check", "foreign")}
+    for name, column in re.findall(r"alter table goodinvoice\.(\w+)\s+add column (\w+)", SQL):   # later migrations
+        tables[name].add(column)
     return tables
 
 
@@ -44,7 +46,8 @@ def sqlite_columns(schema: str) -> dict[str, set[str]]:
 
 
 def test_there_are_migrations():
-    assert [p.name.split("_", 1)[1] for p in MIGRATIONS] == ["goodinvoice_schema.sql", "goodinvoice_rls.sql"]
+    assert [p.name.split("_", 1)[1] for p in MIGRATIONS] == ["goodinvoice_schema.sql", "goodinvoice_rls.sql",
+                                                             "goodinvoice_inbox.sql"]
 
 
 @pytest.mark.parametrize("schema", [store.SCHEMA, shared.SCHEMA], ids=["workspace", "shared"])
@@ -78,7 +81,17 @@ def test_an_account_reads_and_changes_only_its_own_company_profile():
                for _, action, body in policies)
     grants = re.findall(r"grant ([^;]*) on goodinvoice\.accounts to authenticated", SQL)
     assert sorted(grants) == ["select (id, company_name, company_gstin, company_state, uses_own_data)",
+                              "select (inbox_code)",            # an account reads its email code, never changes it
                               "update (company_name, company_gstin, company_state, uses_own_data)"]
+
+
+def test_an_account_reads_adds_and_deletes_only_its_own_emails_and_never_changes_one():
+    assert "tenant_id" in postgres_columns()["inbox"]
+    assert "alter table goodinvoice.inbox enable row level security" in SQL
+    policies = re.findall(r"create policy (\w+) on goodinvoice\.inbox\s+for (\w+) to authenticated(.*?);", SQL, re.S)
+    assert sorted(action for _, action, _ in policies) == ["delete", "insert", "select"]       # no update
+    assert all("tenant_id = (select auth.uid())" in body for _, _, body in policies)
+    assert "grant select, insert, delete on goodinvoice.inbox to authenticated" in SQL
 
 
 def test_accounts_never_see_another_accounts_rows():

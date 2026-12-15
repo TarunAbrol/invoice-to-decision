@@ -435,8 +435,10 @@ printed one.
 
 ### 15.1 Reading every page the right way
 
-- `read_pdf` looks at each page. A page with at least `MIN_TEXT_CHARS` (40) characters in its text layer is
-  read from the text layer; a page with fewer is rendered and read with OCR.
+- `read_pdf` looks at each page. When the whole file has fewer than `MIN_TEXT_CHARS` (40) characters of text,
+  every page is a scan, as before. Otherwise a page is read with OCR when it has fewer than 40 characters of
+  text and a picture covering at least a quarter of it (`MIN_SCAN_AREA`); every other page is read from its
+  text layer, so a nearly blank typed page ("Thank you") doesn't make a clean PDF an OCR read.
 - `ReadResult.method` is `"text-layer"` (every page had text), `"ocr"` (every page scanned), `"mixed"` (some
   of each) or `"none"` (no text either way). `ReadResult` gains `scanned_pages`: the 1-based numbers of the
   pages read with OCR.
@@ -445,10 +447,13 @@ printed one.
 - Confidence: a mixed read counts as an OCR read (`OCR_FACTOR`), because part of it came from OCR. The read
   stage says which pages were which, for example "Mixed PDF: page 1 from its text layer, page 2 scanned and
   read with OCR".
+- If a scanned page of a mixed PDF can't be read (no OCR and no AI reader), the read stage says so with a
+  REVIEW check, as it does for an unreadable scan.
 - New sample **14**: page 1 is a typed cover letter with no invoice number, PO or amounts; page 2 is a scan
-  of an invoice from a demo supplier, PO printed, against an open PO with room for it. Today it goes to
-  REVIEW, because only the cover letter is read; after this round it is APPROVE, with and without an AI
-  reader. Its scanned text must read the same on CI's older Tesseract (see the GRD numbering in round 2: no
+  of an invoice from a demo supplier, PO printed, against an open PO with room for it. After this round it
+  is APPROVE, with and without an AI
+  reader (before, only the letter was read: no GSTIN, so the vendor check suspected impersonation and held
+  it). Its scanned text must read the same on CI's older Tesseract (see the GRD numbering in round 2: no
   capital I before a slash). Golden fields, expected results, `run_all.py` and the Accuracy evaluation cover
   14 samples; the first 13 keep their expected results. Sample 14 is in the core set, so a new evaluation's
   bar becomes 10/10 core with no false approvals. Models already listed stay listed; their published score
@@ -456,11 +461,11 @@ printed one.
 
 ### 15.2 The mailbox
 
-- One Gmail mailbox for the server, set by two secrets: `INBOX_ADDRESS` (stickygrid@gmail.com on the live
+- One Gmail mailbox for the server, set by two secrets: `INBOX_ADDRESS` (ap-inbox@example.com on the live
   site) and `INBOX_APP_PASSWORD` (a Gmail app password; spaces are ignored). Both are read only through
   `get_setting`, and never printed or logged. Without both, real email is off; sample emails still show.
 - Each account gets its own address through Gmail's plus addressing: `<local>+<code>@<domain>`, for example
-  `stickygrid+3f9a1c0b7e2d@gmail.com`. The code is 12 random lowercase hex characters, unique, created with
+  `ap-inbox+3f9a1c0b7e2d@example.com`. The code is 12 random lowercase hex characters, unique, created with
   the account (a Postgres column default; in a SQLite workspace, when the workspace is created or upgraded).
   Existing accounts get one from the migration. A guest who signs up keeps theirs (same account row).
 - Checking mail: IMAP over SSL to `imap.gmail.com:993`, read-only (the app never marks, moves or deletes
@@ -498,7 +503,8 @@ printed one.
 
 ### 15.4 Sample emails
 
-- An account on the demo company sees four sample emails above its own, labelled **Sample**. They are
+- An account on the demo company sees four sample emails below its own (its own newest first, so an email
+  just sent is the one selected), labelled **Sample**. They are
   bundled (`data/sample_emails.json`, attachments from `invoices/`), not stored per account, and can be
   processed any number of times:
   1. Litware, "Invoice LIT/2026/0203", with sample 01: the happy path.

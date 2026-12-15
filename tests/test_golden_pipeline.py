@@ -1,6 +1,6 @@
 """Golden pipeline test (SPEC section 9, item 4).
 
-Inject the printed values of each sample (bypassing both readers), process 01 -> 13 in order on a fresh
+Inject the printed values of each sample (bypassing both readers), process 01 -> 14 in order on a fresh
 database, and check the decision engine gives exactly the labelled result. This pins the decision rules:
 any change that alters a decision on a sample fails here.
 """
@@ -14,7 +14,7 @@ def flagged(checks):
     return {(c["id"], c["outcome"], c["action"]) for c in checks if c["action"] or c["outcome"] in ("info", "warn")}
 
 
-def test_samples_01_to_13_give_labelled_results(fresh_db):
+def test_samples_01_to_14_give_labelled_results(fresh_db):
     for file in SAMPLES:
         exp = EXPECTED[file]
         r = run(pdf(file), file, db=fresh_db, today=TODAY, fields_override=golden(file))

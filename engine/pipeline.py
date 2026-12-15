@@ -15,14 +15,14 @@ from pathlib import Path
 from . import company_data, rules, settings, store
 from .config import Policy, sign_off
 from .extract import CrossCheck, extract
-from .reader import read_pdf
+from .reader import page_list, read_pdf
 
 PRIORITY = {"HOLD": 4, "REJECT": 3, "REVIEW": 2, "APPROVE": 1}
 
 # Read confidence starts at 1.0 and is multiplied by each factor that applies (the How it works tab shows these).
 OCR_FACTOR = 0.9              # read by OCR or from a page image, not an exact text layer
 GSTIN_REPAIRED_FACTOR = 0.95  # the GSTIN only passed its checksum after fixing likely OCR misreads
-PO_INFERRED_FACTOR = 0.9      # no PO printed: inferred from amount and items
+PO_INFERRED_FACTOR = 0.9      # no PO printed: inferred from amount and items, or taken from the email
 DISAGREE_FACTOR = 0.6         # the AI and rules readers disagree (and a person must look)
 UNCONFIRMED_FACTOR = 0.9      # the rules reader could not confirm a field the AI read
 MIN_CONFIDENCE = 0.7          # below this, an APPROVE goes to a person instead
@@ -30,7 +30,7 @@ HIGH_CONFIDENCE, MEDIUM_CONFIDENCE = 0.9, 0.75
 CONFIDENCE_FACTORS = [
     ("Read by OCR or from a page image, not a text layer", OCR_FACTOR),
     ("Vendor GSTIN valid only after fixing OCR misreads", GSTIN_REPAIRED_FACTOR),
-    ("No PO printed: PO inferred from amount and items", PO_INFERRED_FACTOR),
+    ("No PO printed: PO inferred, or taken from the email", PO_INFERRED_FACTOR),
     ("AI and rules readers disagree (also sent for review)", DISAGREE_FACTOR),
     ("Rules reader could not confirm a field the AI read", UNCONFIRMED_FACTOR),
 ]
@@ -59,10 +59,12 @@ def consensus_check(cross: CrossCheck) -> tuple[dict | None, float]:
 
 
 def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: Path, model_id: str | None = None,
-        fresh: bool = False, on_stage=None, today: date | None = None, fields_override: dict | None = None) -> dict:
+        fresh: bool = False, on_stage=None, today: date | None = None, fields_override: dict | None = None,
+        email: dict | None = None) -> dict:
     """Process one invoice.
 
     db: the workspace database the run reads master data from and records itself in.
+    email: the email the PDF came with (sender, subject, received_at, po_refs), or None for an upload or sample.
     model_id: catalogue id of the AI reader, or None for rules + OCR only. fresh: skip the AI cache.
     fields_override is a test/evaluation hook: use these fields instead of reading the document
     (every check and the decision run exactly as normal).
@@ -74,6 +76,8 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
     emit = on_stage or (lambda e: None)
     t_run = time.perf_counter()
     result = {"file_name": file_name, "company": company["name"], "checks": [], "stages": []}
+    if email:
+        result["email"] = {k: email.get(k) for k in ("sender", "subject", "received_at")}
 
     def stage(idx, fn):
         name = STAGES[idx]
@@ -101,7 +105,11 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
     def s_read():
         conf = f", OCR confidence {rd.ocr_confidence:.0%}" if rd.ocr_confidence is not None else ""
         how = {"text-layer": "Read the PDF's text layer (exact)", "ocr": "No text layer: scanned image, read with OCR",
-               "none": "Could not read any text"}[rd.method]
+               "none": "Could not read any text"}.get(rd.method)
+        if rd.method == "mixed":
+            typed = [n for n in range(1, rd.pages + 1) if n not in rd.scanned_pages]
+            how = (f"Mixed PDF: {page_list(typed)} from its text layer, {page_list(rd.scanned_pages)} scanned and "
+                   "read with OCR")
         checks = []
         if fields_override is not None:
             how = f"{how}; fields supplied directly instead of reading"
@@ -110,8 +118,15 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
         elif rd.method == "none":
             checks.append(rules.chk("read", "Readable", "fail", "No text found and no LLM to read the image. "
                                     "Needs review or a clearer scan.", "REVIEW"))
-        return (f"{how}{conf}. {rd.pages} page(s), {len(rd.text)} characters.", checks,
-                {"method": rd.method, "pages": rd.pages, "chars": len(rd.text), "ocr_confidence": rd.ocr_confidence,
+        elif rd.method == "mixed" and rd.ocr_confidence is None and not model_id:
+            # the typed pages were read, but a scanned page wasn't: what is checked may not be the invoice
+            checks.append(rules.chk("read", "Readable", "fail", f"{page_list(rd.scanned_pages).capitalize()} "
+                                    "is scanned and could not be read (no OCR and no AI reader). Needs review.",
+                                    "REVIEW"))
+        source = f'From email: {email.get("sender")}, "{email.get("subject")}". ' if email else ""
+        return (f"{source}{how}{conf}. {rd.pages} page(s), {len(rd.text)} characters.", checks,
+                {"method": rd.method, "pages": rd.pages, "scanned_pages": rd.scanned_pages, "chars": len(rd.text),
+                 "ocr_confidence": rd.ocr_confidence, "notes": rd.notes,
                  "file_hash": rd.file_hash[:16], "text": rd.text[:4000]})
     stage(0, s_read)
 
@@ -171,7 +186,8 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
     po_box = {}
 
     def s_po():
-        po, checks, info = rules.match_po(fields, v, store.purchase_orders(db), policy)
+        po, checks, info = rules.match_po(fields, v, store.purchase_orders(db), policy,
+                                          email_pos=(email or {}).get("po_refs"))
         po_box["po"], po_box["info"] = po, info
         return ((f"{po['po_number']} ({info['method']})" if po else "No PO matched."), checks, info)
     stage(5, s_po)
@@ -190,7 +206,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
             conf *= OCR_FACTOR
         if fields.get("vendor_gstin_repaired"):
             conf *= GSTIN_REPAIRED_FACTOR
-        if (po_box.get("info") or {}).get("method") == "inferred":
+        if (po_box.get("info") or {}).get("method") in ("inferred", "email"):  # the invoice prints no PO
             conf *= PO_INFERRED_FACTOR
         conf *= read_box["consensus_factor"]  # DISAGREE_FACTOR or UNCONFIRMED_FACTOR when the readers differ
         if decision == "APPROVE" and conf < MIN_CONFIDENCE:
@@ -232,6 +248,8 @@ def _explain(decision, f, v, po, po_info, acts, company_name):
         extra = []
         if po_info.get("method") == "inferred":
             extra.append(f"PO {po['po_number']} was inferred, not printed")
+        elif po_info.get("method") == "email":
+            extra.append(f"PO {po['po_number']} was taken from the email, not printed")
         if po_info.get("billed_after") is not None and po_info["billed_after"] < po_info["po_value"] - po_info["tolerance"]:
             extra.append(f"{rs(po_info['po_value'] - po_info['billed_after'])} still open on the PO")
         head = f"{inv} from {vend} matches {po['po_number'] if po else 'its PO'}; all checks passed" + (

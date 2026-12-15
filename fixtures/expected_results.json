@@ -1,5 +1,5 @@
 {
-  "_about": "Expected behaviour of the decision engine on the 13 samples, processed in order 01 to 13 on a fresh workspace with today pinned to 2026-12-12. expected_decision applies whenever the invoice can be read correctly (text layer, Tesseract OCR or an AI reader). expected_decision_if_scans_unreadable applies when there is no AI reader and no Tesseract, so the two scans (05, 06) cannot be read and go to REVIEW. example_headline is from the current app: match the meaning, not the exact words. flagged_checks lists every check that set an action or was info/warn; optional_check_ids may or may not appear (sample 06's GSTIN needs repair only if a reader misreads 0 as O, which lowers confidence to 0.77). expected_decision_rules_only is what the rules reader plus Tesseract OCR actually gives (no AI): it is right on all 9 core samples but sends all 4 unseen ones to REVIEW (10/13 overall, 0 false approvals). A good AI reader should reach 13/13.",
+  "_about": "Expected behaviour of the decision engine on the 14 samples, processed in order 01 to 14 on a fresh workspace with today pinned to 2026-12-12. expected_decision applies whenever the invoice can be read correctly (text layer, Tesseract OCR or an AI reader). expected_decision_if_scans_unreadable applies when there is no AI reader and no Tesseract, so the two scans (05, 06) cannot be read and go to REVIEW, and only the typed cover letter of 14 is read (its invoice page is a scan), so the vendor check finds no GSTIN and holds it. example_headline is from the current app: match the meaning, not the exact words. flagged_checks lists every check that set an action or was info/warn; optional_check_ids may or may not appear (sample 06's GSTIN needs repair only if a reader misreads 0 as O, which lowers confidence to 0.77). expected_decision_rules_only is what the rules reader plus Tesseract OCR actually gives (no AI): it is right on all 10 core samples but sends 3 of the 4 unseen ones to REVIEW (11/14 overall, 0 false approvals). A good AI reader should reach 14/14.",
   "scenario_today": "2026-12-12",
   "results": [
     {
@@ -292,6 +292,26 @@
       "optional_check_ids": [],
       "example_headline": "Needs review: this invoice from A Datum Corporation. Missing: invoice_number.",
       "notes": "No invoice number printed at all. Every reader must return null (an AI that invents a number fails this test). Decision REVIEW: 'Missing: invoice_number'."
+    },
+    {
+      "file": "14_adatum_cover_letter_and_scan.pdf",
+      "expected_decision": "APPROVE",
+      "po_matched": "PO-2026-1828",
+      "po_method": "explicit",
+      "confidence_approx": 0.9,
+      "flagged_checks": [],
+      "example_headline": "ADC/2026/0005 from A Datum Corporation matches PO-2026-1828; all checks passed.",
+      "notes": "One PDF, two pages: a typed cover letter (text layer, no invoice number, PO or amount) and the invoice as a scan. Each page is read its own way, so the scanned page goes through OCR. Read as one text PDF, only the letter would be seen: no GSTIN, so the vendor check would suspect impersonation (HOLD). Confidence 0.9 (part of it read by OCR; x0.95 more if the GSTIN needed an O->0 repair).",
+      "optional_check_ids": [
+        "gstin"
+      ],
+      "confidence_range": [
+        0.855,
+        0.9
+      ],
+      "expected_decision_if_scans_unreadable": "HOLD",
+      "set": "core",
+      "expected_decision_rules_only": "APPROVE"
     }
   ]
 }

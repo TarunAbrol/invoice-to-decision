@@ -224,7 +224,10 @@ def _tokens(s: str) -> set[str]:
     return toks
 
 
-def match_po(f: dict, v: dict | None, pos: list[dict], policy: Policy) -> tuple[dict | None, list[dict], dict]:
+def match_po(f: dict, v: dict | None, pos: list[dict], policy: Policy,
+             email_pos: list[str] | None = None) -> tuple[dict | None, list[dict], dict]:
+    """Find the PO the invoice bills: the one printed on it; else one the email it came with names (email_pos,
+    normalised PO numbers); else the open PO of this vendor that fits its amount and items best."""
     out, info = [], {"method": None}
     if not v:
         out.append(chk("po", "Purchase order", "info", "Skipped: vendor unknown."))
@@ -232,6 +235,8 @@ def match_po(f: dict, v: dict | None, pos: list[dict], policy: Policy) -> tuple[
     sub = f.get("subtotal")
     raw = f.get("po_number")
     po = None
+    named = email_pos or []
+    theirs = [n for n in named if any(p["po_number"] == n and p["vendor_id"] == v["vendor_id"] for p in pos)]
     if raw:
         key = norm_po(raw)
         po = next((p for p in pos if p["po_number"] == key), None)
@@ -244,7 +249,23 @@ def match_po(f: dict, v: dict | None, pos: list[dict], policy: Policy) -> tuple[
             return None, out, info
         note = f" (printed as '{raw}')" if raw != key else ""
         out.append(chk("po", "Purchase order", "pass", f"Matched {key}{note}: {po['description']}."))
+        # The email names another of this vendor's POs: the vendor may have billed the wrong one. The invoice is
+        # the document of record, so it is used, but the AP team should see the difference.
+        others = [n for n in theirs if n != key]
+        if others:
+            out.append(chk("po_email", "PO in the email", "warn", f"The email names {', '.join(others)} but the "
+                           f"invoice prints {key}; matched the invoice's."))
+    elif len(theirs) == 1:
+        # No PO printed, but the email names one of this vendor's POs: an implied reference, checked like a printed one.
+        po = next(p for p in pos if p["po_number"] == theirs[0])
+        info.update(method="email", from_email=po["po_number"])
+        out.append(chk("po", "Purchase order", "pass", f"No PO printed. The email names {po['po_number']}, one of "
+                       f"this vendor's POs: matched {po['po_number']} ({po['description']})."))
     else:
+        if named:  # the email's POs can't settle it: say why, then infer as usual
+            why = "more than one is this vendor's PO" if theirs else "none is this vendor's PO"
+            out.append(chk("po_email", "PO in the email", "info", f"The email names {', '.join(named)}, but {why}: "
+                           "the PO is inferred from amount and items instead."))
         cands = [p for p in pos if p["vendor_id"] == v["vendor_id"] and p["status"] == "Open"]
         inv_tokens = _tokens(" ".join(i.get("description", "") for i in f.get("line_items") or []))
         scored = []

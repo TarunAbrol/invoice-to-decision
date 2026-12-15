@@ -1,4 +1,4 @@
-"""The accuracy evaluation: 13 labelled samples, scored per decision and per field, per reader."""
+"""The accuracy evaluation: 14 labelled samples, scored per decision and per field, per reader."""
 import json
 
 import pytest
@@ -48,24 +48,24 @@ def test_line_items_are_scored_by_count_and_flags_by_value():
     assert not scores({"tax_inclusive": True})["tax_inclusive"]
 
 
-def test_golden_fields_through_the_pipeline_give_13_of_13():
+def test_golden_fields_through_the_pipeline_give_14_of_14():
     ev = evaluate.evaluate(None, inject_golden=True)
     s = ev["summary"]
-    assert (s["correct_core"], s["n_core"], s["correct_unseen"], s["n_unseen"]) == (9, 9, 4, 4)
-    assert (s["correct_total"], s["n_total"], s["false_approvals"]) == (13, 13, 0)
+    assert (s["correct_core"], s["n_core"], s["correct_unseen"], s["n_unseen"]) == (10, 10, 4, 4)
+    assert (s["correct_total"], s["n_total"], s["false_approvals"]) == (14, 14, 0)
     assert s["field_accuracy"] == pytest.approx(1.0)
     assert shared.latest_eval("none") is None                  # a test hook: never saved as the rules reader's score
 
 
 @requires_tesseract
-def test_rules_reader_scores_10_of_13_with_no_false_approvals():
+def test_rules_reader_scores_11_of_14_with_no_false_approvals():
     ev = evaluate.evaluate(None)
     s = ev["summary"]
-    assert (s["correct_total"], s["false_approvals"]) == (10, 0)
+    assert (s["correct_total"], s["false_approvals"]) == (11, 0)
     assert {r["file"]: r["actual"] for r in ev["results"]} == \
         {file: r["expected_decision_rules_only"] for file, r in EXPECTED.items()}
     assert s["cost_per_invoice"] is None
-    assert shared.latest_eval("none")["correct_total"] == 10
+    assert shared.latest_eval("none")["correct_total"] == 11
 
 
 def test_ai_reader_evaluation_is_saved_with_time_tokens_and_cost(fake_model):
@@ -85,7 +85,7 @@ def test_cached_evaluation_still_reports_the_cost_of_a_real_read(fake_model):
     evaluate.evaluate("fake")
     again = evaluate.evaluate("fake", allow_cache=True)
     assert again["summary"]["cost_per_invoice"] > 0
-    assert sum(len(r.requests) for r in fake_model["readers"]) == 13     # second run came from the cache
+    assert sum(len(r.requests) for r in fake_model["readers"]) == 14     # second run came from the cache
 
 
 def test_rate_limits_wait_and_retry_instead_of_falling_back(fake_model, monkeypatch):
@@ -108,7 +108,7 @@ def test_an_evaluation_where_the_ai_fell_back_is_not_saved_as_the_models_score(f
 
     fake_model["error"] = AIReadError("401 invalid key")          # every read falls back to the rules reader
     ev = evaluate.evaluate("fake")
-    assert ev["summary"]["ai_fallbacks"] == 13
+    assert ev["summary"]["ai_fallbacks"] == 14
     assert not ev["saved"] and "fell back" in ev["not_saved"]
     assert shared.latest_eval("fake") is None                     # no badge, no headline from rules-reader results
     assert "fell back" in evaluate.plain_english([ev])
@@ -148,7 +148,7 @@ def test_ai_helpers_are_not_run_unless_asked_or_without_ai(fake_model):
 def test_progress_is_reported_per_invoice():
     seen = []
     evaluate.evaluate(None, inject_golden=True, on_progress=lambda done, total, file: seen.append((done, total)))
-    assert seen[0] == (0, 13) and seen[-1] == (12, 13)
+    assert seen[0] == (0, 14) and seen[-1] == (13, 14)
 
 
 def assert_perfect_reader_score(ev):
@@ -156,7 +156,7 @@ def assert_perfect_reader_score(ev):
     (phone photo) may go to REVIEW instead of APPROVE: where Tesseract misreads its invoice number and total
     (5.4 does), the rules reader's cross-check sees a disagreement and asks a person (SPEC §3). That is safe."""
     s = ev["summary"]
-    assert (s["correct_core"], s["false_approvals"]) == (9, 0)
+    assert (s["correct_core"], s["false_approvals"]) == (10, 0)
     misses = {r["file"]: r["actual"] for r in ev["results"] if not r["correct"]}
     assert misses in ({}, {"12_graphic_design_phone_photo.pdf": "REVIEW"})
 

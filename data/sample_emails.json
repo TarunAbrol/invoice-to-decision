@@ -1,0 +1,33 @@
+{
+  "_about": "Sample emails shown to accounts on the demo company (Wide World Importers India), so the email flow can be tried without sending anything. Attachments are files in invoices/. Times are UTC.",
+  "emails": [
+    {
+      "sender": "Litware Billing <billing@litware.example>",
+      "subject": "Invoice LIT/2026/0203",
+      "body": "Hello,\n\nPlease find attached our invoice LIT/2026/0203 for purchase order PO-2026-2061.\n\nRegards,\nLitware Pvt Ltd",
+      "received_at": "2026-12-12T04:05:00+00:00",
+      "attachment": "01_litware_clean_po_match.pdf"
+    },
+    {
+      "sender": "Accounts <accounts@graphicdesign.example>",
+      "subject": "Invoice GRD/2026/0087 against PO-2026-0022",
+      "body": "Hello,\n\nOur invoice GRD/2026/0087 is attached as a scanned copy. It bills your purchase order PO-2026-0022.\n\nThank you,\nGraphic Design Institute",
+      "received_at": "2026-12-11T09:20:00+00:00",
+      "attachment": "06_graphic_design_scanned_no_po.pdf"
+    },
+    {
+      "sender": "A Datum Accounts <ar@adatum.example>",
+      "subject": "Invoice for the chocolate delivery",
+      "body": "Hello,\n\nOur cover letter and the invoice are attached as one PDF.\n\nBest regards,\nA Datum Corporation",
+      "received_at": "2026-12-10T11:45:00+00:00",
+      "attachment": "14_adatum_cover_letter_and_scan.pdf"
+    },
+    {
+      "sender": "Northwind Billing <billing@northwind.example>",
+      "subject": "Invoice to follow",
+      "body": "Hello,\n\nThe invoice for this week's delivery will follow in a separate email.\n\nRegards,\nNorthwind Electric Cars",
+      "received_at": "2026-12-10T06:30:00+00:00",
+      "attachment": null
+    }
+  ]
+}

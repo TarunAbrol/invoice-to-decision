@@ -71,12 +71,12 @@ def set_company(db, name: str, gstin: str) -> None:
 
 
 def _set_profile(c, db, name: str, gstin: str, state_code: str) -> None:
-    _make_local_row(c, db)
+    make_local_row(c, db)
     c.execute(f"UPDATE accounts SET company_name = ?, company_gstin = ?, company_state = ? WHERE {_this_account(db)}",
               (name, gstin, state_code))
 
 
-def _make_local_row(c, db) -> None:
+def make_local_row(c, db) -> None:
     """A local file gets its one accounts row the first time it is changed (Supabase makes it at sign-up)."""
     if not database.is_postgres(db):
         c.execute("INSERT INTO accounts (id, company_name, company_gstin, company_state) VALUES (1, ?, ?, ?) "
@@ -84,7 +84,7 @@ def _make_local_row(c, db) -> None:
 
 
 def _set_own_data(c, db, own: bool) -> None:
-    _make_local_row(c, db)
+    make_local_row(c, db)
     c.execute(f"UPDATE accounts SET uses_own_data = ? WHERE {_this_account(db)}", (own,))
 
 

@@ -30,10 +30,10 @@ def test_csv_has_one_row_per_reader_and_invoice_with_every_field():
     ev = golden_eval()
     text = accuracy.results_csv([ev, golden_eval("fake", "Fake reader")])
     rows = list(csv.DictReader(io.StringIO(text)))
-    assert len(rows) == 26
+    assert len(rows) == 28
     assert {"reader", "file", "expected", "actual", "correct", "false_approval", "seconds"} <= set(rows[0])
     assert set(evaluate.FIELD_NAMES) <= set(rows[0])
-    assert rows[0]["reader"] == "Rules + OCR (no AI)" and rows[13]["reader"] == "Fake reader"
+    assert rows[0]["reader"] == "Rules + OCR (no AI)" and rows[14]["reader"] == "Fake reader"
 
 
 def test_accuracy_tab_shows_saved_results_and_runs_new_ones(tmp_path, monkeypatch):
@@ -44,8 +44,8 @@ def test_accuracy_tab_shows_saved_results_and_runs_new_ones(tmp_path, monkeypatc
 
     def quick_evaluate(reader_id, allow_cache=True, on_progress=None, **kw):
         calls.append((reader_id, allow_cache, kw.get("assist")))
-        for n in range(13):
-            on_progress(n, 13, f"{n + 1:02d}.pdf")
+        for n in range(14):
+            on_progress(n, 14, f"{n + 1:02d}.pdf")
         shared.save_eval("none", saved["summary"], saved["results"])
         return {**saved, "reader": "none"}
 
@@ -55,7 +55,7 @@ def test_accuracy_tab_shows_saved_results_and_runs_new_ones(tmp_path, monkeypatc
     app.switch_page("ui/pages/settings.py").run()                   # Model accuracy lives under Settings
     assert not app.exception
     page = " ".join(m.value for m in app.markdown)
-    assert "decide all 13 correctly" in page                       # sentence built from the saved numbers
+    assert "decide all 14 correctly" in page                       # sentence built from the saved numbers
     app.multiselect(key="eval_readers").set_value(["none"]).run()
     next(b for b in app.button if b.key == "eval_run").click().run()
     assert not app.exception

@@ -1,4 +1,4 @@
-"""Generate the 13 sample invoice PDFs in ./invoices and their ground truth in fixtures/golden_fields.json.
+"""Generate the 14 sample invoice PDFs in ./invoices and their ground truth in fixtures/golden_fields.json.
 
 Every invoice is addressed to the demo company (Wide World Importers India) by one of its suppliers, and bills a
 real purchase order from data/purchase_orders.csv (built by tools/build_wwi_data.py from Microsoft's sample).
@@ -14,8 +14,10 @@ Each one exercises a different path through the decision engine:
   08 Fabrikam         GST amount does not equal 18% of taxable value      -> REJECT (tax error)
   09 A Datum          tax embedded in a single inclusive total            -> APPROVE (tax back-calculated)
   10-13               the "unseen" set, see tools/make_unseen_invoices.py
+  14 A Datum          typed cover letter, then the invoice as a scan      -> APPROVE (both pages read)
 
-Run:  python tools/make_invoices.py      (writes all 13 and the golden fields)
+Run:  python tools/make_invoices.py      (writes all 14 and the golden fields)
+      python tools/make_invoices.py 14   (writes only sample 14 and updates only its golden record)
 Needs: reportlab, pillow, numpy, pypdfium2.
 """
 from __future__ import annotations
@@ -162,6 +164,45 @@ def scan(pdf_path: Path, seed: int):
         arr = np.clip(arr + noise + 6, 0, 255).astype(np.uint8)  # slight grey paper
         images.append(Image.fromarray(arr).filter(ImageFilter.GaussianBlur(0.45)).convert("RGB"))
     images[0].save(pdf_path, "PDF", resolution=150, save_all=True, append_images=images[1:])
+
+
+def letter_and_scan(pdf_path: Path, v: dict, seed: int) -> None:
+    """Put a typed cover letter in front of a scanned invoice: one PDF, a text page and an image-only page."""
+    scan(pdf_path, seed)
+    letter = pdf_path.with_name(pdf_path.stem + "_letter.pdf")
+    cover_letter(letter, v)
+    joined = pdfium.PdfDocument(str(letter))
+    scanned = pdfium.PdfDocument(str(pdf_path))
+    try:
+        joined.import_pages(scanned)
+        joined.save(str(pdf_path.with_suffix(".tmp")))
+    finally:
+        scanned.close()
+        joined.close()
+    pdf_path.with_suffix(".tmp").replace(pdf_path)
+    letter.unlink()
+
+
+def cover_letter(path: Path, v: dict) -> None:
+    """A short typed letter with no invoice number, PO or amount: everything to check is on the scanned page."""
+    c = canvas.Canvas(str(path), pagesize=A4)
+    W, H = A4
+    c.setFont("Helvetica-Bold", 15)
+    c.drawString(20 * mm, H - 22 * mm, v["name"])
+    c.setFont("Helvetica", 9)
+    c.drawString(20 * mm, H - 28 * mm, v["addr"])
+    c.setFont("Helvetica", 10.5)
+    lines = ["The Accounts Payable team", BUYER["name"], BUYER["addr"], "",
+             "Dear Accounts Payable team,", "",
+             "Please find our tax invoice for the latest delivery on the next page.",
+             "Kindly arrange payment within our usual terms to the bank account you have on file.",
+             "If anything on the invoice needs a correction, please write to us before paying.", "",
+             "Warm regards,", "Accounts team", v["name"]]
+    y = H - 50 * mm
+    for line in lines:
+        c.drawString(20 * mm, y, line)
+        y -= 6.5 * mm
+    c.save()
 
 
 # ---------- layouts ----------
@@ -414,6 +455,13 @@ def core_specs() -> list[tuple]:
     return specs
 
 
+def mixed_specs() -> list[tuple]:
+    """Sample 14: a cover letter in front of a scanned invoice, billing an open PO with nothing billed yet."""
+    adc = vendor("V001")
+    return [("14_adatum_cover_letter_and_scan.pdf", adc, layout_classic,
+             invoice(adc, "ADC/2026/0005", "2026-12-10", "PO-2026-1828", po_lines("PO-2026-1828")), "letter")]
+
+
 # ---------- ground truth ----------
 def golden(file: str, v: dict, inv: dict, layout: str, effect: str | None, sample_set: str) -> dict:
     """What is printed on one invoice, in the shape fixtures/golden_fields.json uses."""
@@ -443,33 +491,40 @@ def golden(file: str, v: dict, inv: dict, layout: str, effect: str | None, sampl
     return {"file": file, "layout": layout, "scanned": effect is not None, "set": sample_set, "fields": fields}
 
 
-GOLDEN_ABOUT = ("Ground truth for the 13 sample invoices: what is printed on each PDF, after one normalisation (a "
+GOLDEN_ABOUT = ("Ground truth for the 14 sample invoices: what is printed on each PDF, after one normalisation (a "
                 "tax-inclusive total is split into taxable value and GST at 18%). Amounts in rupees. poNumberPrinted "
-                "is exactly as printed; compare it after PO normalisation. set: 'core' (01-09) are the original "
-                "samples; 'unseen' (10-13) use layouts and situations the rules reader was not written for. "
+                "is exactly as printed; compare it after PO normalisation. set: 'core' (01-09 and 14) are cases the "
+                "rules reader was written for; 'unseen' (10-13) use layouts and situations it was not written for. "
                 "Generated by tools/make_invoices.py.")
 
 
-def write_all() -> None:
+def write_all(only: str | None = None) -> None:
+    """Write every sample, or only those whose file name starts with `only` (other golden records are kept)."""
     from tools import make_unseen_invoices as unseen
 
     OUT.mkdir(exist_ok=True)
-    records = []
-    for sample_set, specs, seed in (("core", core_specs(), 100), ("unseen", unseen.specs(), 300)):
+    records = {g["file"]: g for g in json.loads(GOLDEN.read_text(encoding="utf-8"))["invoices"]} if only else {}
+    for sample_set, specs, seed in (("core", core_specs(), 100), ("unseen", unseen.specs(), 300),
+                                    ("core", mixed_specs(), 500)):
         for i, (file, v, layout, inv, effect) in enumerate(specs):
+            if only and not file.startswith(only):
+                continue
             path = OUT / file
             layout(path, v, inv)
             if effect == "scan":
                 scan(path, seed=seed + i)
             elif effect == "photo":
                 unseen.phone_photo(path, seed=seed + i)
+            elif effect == "letter":
+                letter_and_scan(path, v, seed=seed + i)
             name = layout.__name__.removeprefix("layout_")
-            records.append(golden(file, v, inv, name, effect, sample_set))
+            records[file] = golden(file, v, inv, name, effect, sample_set)
             print("wrote", path.relative_to(ROOT))
-    GOLDEN.write_bytes((json.dumps({"_about": GOLDEN_ABOUT, "invoices": records}, indent=2, ensure_ascii=False)
+    ordered = [records[f] for f in sorted(records)]
+    GOLDEN.write_bytes((json.dumps({"_about": GOLDEN_ABOUT, "invoices": ordered}, indent=2, ensure_ascii=False)
                         + "\n").encode("utf-8"))
     print("wrote", GOLDEN.relative_to(ROOT))
 
 
 if __name__ == "__main__":
-    write_all()
+    write_all(sys.argv[1] if len(sys.argv) > 1 else None)

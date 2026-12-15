@@ -4,7 +4,9 @@ ledger  = invoices already approved or paid. Duplicate checks and PO consumption
 runs    = one row per processed invoice, with the decision and its place in the work queue.
 stages  = one row per stage per run, with timings and details (the audit trail the dashboard shows).
 resolutions = what a person decided about a queued run, and why. Nothing is ever deleted.
-accounts = the company the invoices are billed to (engine/company_data.py); a local file has one row.
+accounts = the company the invoices are billed to (engine/company_data.py) and the code of the workspace's
+           email address (engine/inbox.py); a local file has one row.
+inbox   = PDFs that arrived by email, one row per PDF (engine/inbox.py). Kept as received, never changed.
 
 Every function takes the workspace first: a SQLite file when the app runs locally (see workspace.py), or an
 account in Supabase (db.Tenant), so one person's runs never change what the next person sees. SQL goes through
@@ -46,7 +48,11 @@ CREATE TABLE IF NOT EXISTS resolutions (
   id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER, action TEXT, reason TEXT, amount REAL, created_at TEXT);
 CREATE TABLE IF NOT EXISTS accounts (
   id INTEGER PRIMARY KEY CHECK (id = 1), company_name TEXT, company_gstin TEXT, company_state TEXT,
-  uses_own_data INTEGER NOT NULL DEFAULT 0);
+  uses_own_data INTEGER NOT NULL DEFAULT 0, inbox_code TEXT);
+CREATE TABLE IF NOT EXISTS inbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, message_id TEXT NOT NULL, part_no INTEGER NOT NULL, received_at TEXT,
+  sender TEXT, subject TEXT, body TEXT, file_name TEXT, pdf BLOB, file_hash TEXT, note TEXT, po_refs TEXT,
+  UNIQUE (message_id, part_no));
 """
 
 # Ledger statuses that use up a PO's value.
@@ -54,7 +60,7 @@ BILLED_STATUSES = ("Approved", "Approved (partial)", "Paid")
 # Decisions that put a run in the work queue (a REJECT stays until its vendor email is marked sent).
 QUEUED_DECISIONS = ("REVIEW", "HOLD", "REJECT")
 # Columns added after the first release, so workspaces created earlier are upgraded in place.
-ADDED_RUN_COLUMNS = {"queue_status": "TEXT DEFAULT 'none'"}
+ADDED_COLUMNS = {"runs": {"queue_status": "TEXT DEFAULT 'none'"}, "accounts": {"inbox_code": "TEXT"}}
 
 
 def conn(db):
@@ -102,10 +108,11 @@ def reset(db: Path):
 
 def _upgrade(c) -> None:
     """Add columns introduced since a workspace was created (CREATE TABLE IF NOT EXISTS won't)."""
-    have = {row["name"] for row in c.execute("PRAGMA table_info(runs)")}
-    for column, kind in ADDED_RUN_COLUMNS.items():
-        if column not in have:
-            c.execute(f"ALTER TABLE runs ADD COLUMN {column} {kind}")
+    for table, columns in ADDED_COLUMNS.items():
+        have = {row["name"] for row in c.execute(f"PRAGMA table_info({table})")}
+        for column, kind in columns.items():
+            if column not in have:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
 
 def ensure(db: Path):

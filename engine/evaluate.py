@@ -1,6 +1,6 @@
-"""Accuracy evaluation: how well each reader does on the 13 labelled sample invoices.
+"""Accuracy evaluation: how well each reader does on the 14 labelled sample invoices.
 
-For one reader (None = rules + OCR, or a catalogue model id): process samples 01 -> 13 in order in a
+For one reader (None = rules + OCR, or a catalogue model id): process samples 01 -> 14 in order in a
 temporary workspace with today pinned to the fixtures' scenario date, then compare each decision with
 fixtures/expected_results.json and each field with fixtures/golden_fields.json. The costly error is a
 false approval (the right answer was not APPROVE, the reader's run approved it); it should be 0.
@@ -52,7 +52,7 @@ def _fixture(name: str) -> dict:
 
 @lru_cache(maxsize=1)
 def expected_results() -> tuple[dict, ...]:
-    """One entry per sample, in processing order (01 -> 13)."""
+    """One entry per sample, in processing order (01 -> 14)."""
     return tuple(sorted(_fixture("expected_results.json")["results"], key=lambda r: r["file"]))
 
 
@@ -129,7 +129,7 @@ def _label(reader_id: str | None) -> str:
 
 def evaluate(reader_id: str | None, allow_cache: bool = True, on_progress=None, *,
              inject_golden: bool = False, assist: bool = False) -> dict:
-    """Score one reader on all 13 samples. Returns {reader, label, summary, results} and saves it to the
+    """Score one reader on all 14 samples. Returns {reader, label, summary, results} and saves it to the
     history (except with inject_golden, a test hook that feeds the golden fields straight to the rules).
     assist: also score an AI reader's email drafts and PO suggestions (a few extra AI calls)."""
     spec = catalogue.get_spec(reader_id) if reader_id else None
@@ -310,7 +310,7 @@ def _print_table(rows: list[dict]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Score a reader on the 13 labelled sample invoices.")
+    parser = argparse.ArgumentParser(description="Score a reader on the 14 labelled sample invoices.")
     parser.add_argument("--reader", default="none", help="'none' for rules + OCR, or a model id from config/models.toml")
     parser.add_argument("--fresh", action="store_true", help="skip cached AI reads (costs fresh AI calls)")
     parser.add_argument("--assist", action="store_true",
