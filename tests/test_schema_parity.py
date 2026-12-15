@@ -47,7 +47,7 @@ def sqlite_columns(schema: str) -> dict[str, set[str]]:
 
 def test_there_are_migrations():
     assert [p.name.split("_", 1)[1] for p in MIGRATIONS] == ["goodinvoice_schema.sql", "goodinvoice_rls.sql",
-                                                             "goodinvoice_inbox.sql"]
+                                                             "goodinvoice_inbox.sql", "goodinvoice_ap_email.sql"]
 
 
 @pytest.mark.parametrize("schema", [store.SCHEMA, shared.SCHEMA], ids=["workspace", "shared"])
@@ -80,7 +80,8 @@ def test_an_account_reads_and_changes_only_its_own_company_profile():
     assert all(body.count("id = (select auth.uid())") == (2 if action == "update" else 1)
                for _, action, body in policies)
     grants = re.findall(r"grant ([^;]*) on goodinvoice\.accounts to authenticated", SQL)
-    assert sorted(grants) == ["select (id, company_name, company_gstin, company_state, uses_own_data)",
+    assert sorted(grants) == ["select (ap_email), update (ap_email)",   # the AP mailbox it forwards from
+                              "select (id, company_name, company_gstin, company_state, uses_own_data)",
                               "select (inbox_code)",            # an account reads its email code, never changes it
                               "update (company_name, company_gstin, company_state, uses_own_data)"]
 

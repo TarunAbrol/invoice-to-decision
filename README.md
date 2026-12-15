@@ -50,10 +50,15 @@ can change in the sidebar).
 
 ## Invoices by email
 
-Each account has its own forwarding address on one shared Gmail mailbox (`inbox+<code>@gmail.com`, where the
-code is the account's). Forward an invoice to it, then press **Check mail** in Process invoice (it also checks
-once when the page opens). The app reads the mailbox over IMAP, read-only, picks up only the emails sent to that
-account's address, and keeps each PDF attached (up to 5 per email, 5 MB each) with the sender, the subject, the
+Vendors keep emailing the company's own AP mailbox; the company sets it, once, to forward invoice emails to its
+goodinvoice address. That address is on one shared Gmail mailbox, through Gmail's plus addressing: an account
+signed in as asha@company.example gets `inbox+asha@gmail.com` (a guest gets a random code). Enter the AP
+email in Settings, and Process invoice → Email shows the address and the steps for Gmail and Outlook. Gmail's
+confirmation code for a new forwarding address arrives in the same list, so setup finishes inside the app. The
+app never signs in to the company's mailbox.
+
+Press **Check mail** in Process invoice (it also checks once when the page opens). The app reads its own mailbox
+over IMAP, read-only, picks up only the emails sent to that account's address, and keeps each PDF attached (up to 5 per email, 5 MB each) with the sender, the subject, the
 first lines of the body and any PO the email names (`PO-2026-0022`, `PO 2026/22` and so on). Forwarded emails
 work, inline or as an attachment. Pick one and press **Run process**: the Read stage notes "From email: <sender>",
 the decision card shows a **From email** chip, and when the invoice prints no PO but the email names exactly one

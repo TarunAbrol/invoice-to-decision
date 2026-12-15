@@ -185,3 +185,40 @@ def test_an_account_on_its_own_data_starts_on_email_and_sees_no_samples(blank_ap
     assert blank_app.segmented_control(key="source").options == ["Email", "Upload a PDF"]
     assert blank_app.segmented_control(key="source").value == "Email"
     assert any("No emails yet" in c.value for c in blank_app.caption)
+
+
+def test_the_email_source_shows_the_goodinvoice_address_and_how_to_forward_from_the_ap_mailbox(app, monkeypatch):
+    monkeypatch.setenv("INBOX_ADDRESS", "ap-inbox@example.com")
+    monkeypatch.setenv("INBOX_APP_PASSWORD", "abcdefghijklmnop")
+    monkeypatch.setattr(inbox, "check", lambda db, connect=None: None)
+    db = workspace.db_path(app.session_state["workspace_id"])
+    company_data.set_company(db, "Acme Traders Pvt Ltd", ACME_GSTIN, "ap@acme.example")
+    open_page(app, "process")
+    choose_source(app, "Email")
+    assert [c.value for c in app.code] == [f"ap-inbox+{inbox.code(db)}@example.com"]
+    page = " ".join([m.value for m in app.markdown] + [c.value for c in app.caption])
+    assert "Your goodinvoice address" in page and "Forward invoices from ap@acme.example" in page
+    assert "Forwarding and POP/IMAP" in page                         # the Gmail steps, in the expander
+
+
+def test_gmails_forwarding_code_is_shown_so_forwarding_can_be_confirmed(app):
+    from email.message import EmailMessage
+
+    from engine import mail
+    db = workspace.db_path(app.session_state["workspace_id"])
+    m = EmailMessage()
+    m["From"], m["To"] = "Gmail Team <forwarding-noreply@google.com>", "x@example.com"
+    m["Subject"], m["Date"] = "(#123456789) Gmail Forwarding Confirmation", "Tue, 15 Dec 2026 10:40:00 +0530"
+    m.set_content("Confirm the request.")
+    inbox.keep(db, "3001", mail.parse_email(m.as_bytes()))
+    open_page(app, "process")
+    choose_source(app, "Email")
+    assert any("123456789" in s.value for s in app.success)
+
+
+def test_settings_keeps_the_ap_email(app):
+    open_page(app, "settings")
+    app.text_input(key="company_ap_email").input("ap@acme.example")
+    app.button(key="company_save").click().run()
+    assert not app.exception
+    assert company_data.company(workspace.db_path(app.session_state["workspace_id"]))["ap_email"] == "ap@acme.example"

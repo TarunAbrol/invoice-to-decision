@@ -129,3 +129,21 @@ def test_an_email_that_cannot_be_kept_does_not_stop_the_others(fresh_db, configu
     assert inbox.check(fresh_db, connect=lambda: gmail) is None
     assert inbox.known_ids(fresh_db) == {"1001"}
     assert "ValueError" in caplog.text and "NUL" not in caplog.text   # the kind of failure only
+
+
+def from_google(subject: str, sender="Gmail Team <forwarding-noreply@google.com>") -> mail.ParsedEmail:
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = sender, "ap-inbox+asha@example.com", subject
+    m["Date"] = "Tue, 15 Dec 2026 10:40:00 +0530"
+    m.set_content("To allow ap@acme.example to automatically forward mail to your address, confirm the request.")
+    return mail.parse_email(m.as_bytes())
+
+
+def test_gmails_forwarding_confirmation_shows_its_code(fresh_db):
+    subject = "(#123456789) Gmail Forwarding Confirmation - Receive Mail from ap@acme.example"
+    inbox.keep(fresh_db, "3001", from_google(subject))
+    inbox.keep(fresh_db, "3002", from_google(subject, sender="Someone <someone@example.com>"))   # not from Google
+    codes = {i["key"]: i["forwarding_code"] for i in inbox.items(fresh_db)}
+    mine = [i["key"] for i in inbox.items(fresh_db) if not i["sample"]]
+    assert sorted(codes[k] or "" for k in mine) == ["", "123456789"]
+    assert all(codes[k] is None for k in codes if k.startswith("sample-"))

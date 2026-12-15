@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   email TEXT, display_name TEXT, created_at TEXT, last_seen_at TEXT,
   company_name TEXT NOT NULL DEFAULT 'Wide World Importers India Pvt Ltd',
   company_gstin TEXT NOT NULL DEFAULT '29AAACW4127K1Z3', company_state TEXT NOT NULL DEFAULT '29',
-  uses_own_data INTEGER NOT NULL DEFAULT 0);
+  uses_own_data INTEGER NOT NULL DEFAULT 0, inbox_code TEXT UNIQUE);
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
   created_at TEXT, expires_at TEXT);
@@ -48,6 +48,9 @@ def connect():
         return
     with database.connect(SHARED_DB) as c:
         c.executescript(SCHEMA)
+        # a shared.db made before the mailbox codes: give its accounts table the new column
+        if "inbox_code" not in {row["name"] for row in c.execute("PRAGMA table_info(accounts)")}:
+            c.execute("ALTER TABLE accounts ADD COLUMN inbox_code TEXT")
         yield c
 
 

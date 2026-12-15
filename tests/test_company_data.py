@@ -23,7 +23,8 @@ POS = ("po_number,vendor_id,po_date,description,amount_ex_tax\n"
 
 def test_the_company_is_the_demo_company_until_changed(fresh_db):
     assert company_data.company(fresh_db) == {"name": BUYER["name"], "gstin": BUYER["gstin"],
-                                              "state_code": BUYER["state_code"], "uses_own_data": False}
+                                              "state_code": BUYER["state_code"], "uses_own_data": False,
+                                              "ap_email": ""}
 
 
 def test_an_invoice_billed_to_your_company_passes_billed_to_us(fresh_db):
@@ -99,7 +100,8 @@ def test_import_replaces_the_demo_data_and_going_back_restores_it(fresh_db):
     company_data.use_demo_data(fresh_db)
     assert len(store.vendors(fresh_db)) == 13 and len(store.purchase_orders(fresh_db)) == 2074
     assert company_data.company(fresh_db) == {"name": BUYER["name"], "gstin": BUYER["gstin"],   # the demo company
-                                              "state_code": BUYER["state_code"], "uses_own_data": False}
+                                              "state_code": BUYER["state_code"], "uses_own_data": False,
+                                              "ap_email": ""}
 
 
 def test_a_reset_keeps_your_own_data_and_clears_the_work(fresh_db):
@@ -125,3 +127,15 @@ def test_the_company_survives_a_workspace_reset(fresh_db):
     company_data.set_company(fresh_db, "Acme Traders Pvt Ltd", ACME_GSTIN)
     store.reset(fresh_db)
     assert company_data.company(fresh_db)["name"] == "Acme Traders Pvt Ltd"
+
+
+def test_the_ap_email_is_kept_with_the_company(fresh_db):
+    assert company_data.company(fresh_db)["ap_email"] == ""
+    company_data.set_company(fresh_db, "Acme Traders Pvt Ltd", ACME_GSTIN, " AP@Acme.example ")
+    assert company_data.company(fresh_db)["ap_email"] == "ap@acme.example"
+
+
+def test_an_ap_email_must_look_like_one(fresh_db):
+    with pytest.raises(ValueError, match="email address"):
+        company_data.set_company(fresh_db, "Acme Traders Pvt Ltd", ACME_GSTIN, "ap at acme")
+    assert company_data.company(fresh_db)["ap_email"] == ""

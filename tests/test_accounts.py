@@ -88,3 +88,32 @@ def test_signing_in_again_keeps_the_company_the_account_set_up():
         c.execute("UPDATE accounts SET company_name = 'Acme Traders Pvt Ltd' WHERE id = ?", (account["id"],))
     accounts.password_account("auth-acme", "acme@example.com")
     assert profile(account["id"])[0] == "Acme Traders Pvt Ltd"
+
+
+def inbox_code(account_id):
+    with shared.connect() as c:
+        return c.execute("SELECT inbox_code FROM accounts WHERE id = ?", (account_id,)).fetchone()["inbox_code"]
+
+
+def test_an_email_account_gets_a_readable_address_on_the_apps_mailbox():
+    account = accounts.password_account("auth-d1", "Asha@Company.Example")
+    assert inbox_code(account["id"]) == "asha"
+    accounts.password_account("auth-d1", "Asha@Company.Example")              # signing in again keeps it
+    assert inbox_code(account["id"]) == "asha"
+
+
+def test_two_accounts_with_the_same_name_before_the_at_get_different_addresses():
+    accounts.password_account("auth-d1", "asha@company.example")
+    other = accounts.password_account("auth-d2", "asha@other.example")
+    assert inbox_code(other["id"]) == "asha-2"
+
+
+def test_a_guest_who_signs_up_gets_a_readable_address():
+    guest, _ = accounts.create_guest()
+    account = accounts.password_account("auth-g", "Ravi.K+ap@company.example", guest_id=guest["id"])
+    assert inbox_code(account["id"]) == "ravi.k"
+
+
+def test_a_readable_address_has_only_safe_characters():
+    assert accounts.inbox_alias('a"b c!@x.com') == "abc"            # nothing that could change a Gmail search
+    assert accounts.inbox_alias("-._@x.com") == ""                  # nothing left: the random code stays

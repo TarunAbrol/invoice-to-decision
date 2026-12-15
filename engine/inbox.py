@@ -10,6 +10,7 @@ Storage is limited so the free database can't fill up: PDFs over a limit are not
 from __future__ import annotations
 
 import json
+import re
 import logging
 import secrets
 from datetime import datetime, timezone
@@ -33,7 +34,8 @@ log = logging.getLogger(__name__)
 
 
 def code(db) -> str:
-    """The workspace's code (12 hex characters). Supabase makes it with the account; a local file makes it here."""
+    """The workspace's code on the mailbox: readable for an email account (asha), 12 random hex characters
+    for a guest or a local file. Supabase makes it with the account; a local file makes it here."""
     store.ensure(db)
     with store.conn(db) as c:
         if database.is_postgres(db):
@@ -128,6 +130,16 @@ def _sample_emails() -> tuple[dict, ...]:
     return tuple(out)
 
 
+GMAIL_FORWARDING = "forwarding-noreply@google.com"
+
+
+def forwarding_code(sender: str | None, subject: str | None) -> str | None:
+    """The code in Gmail's "confirm forwarding" email, which arrives here when a company sets its AP mailbox to
+    forward to its address: the person types it into Gmail to finish. None for any other email."""
+    found = re.search(r"\(#(\d+)\)", subject or "")
+    return found.group(1) if found and GMAIL_FORWARDING in (sender or "").lower() else None
+
+
 def _decisions(db) -> dict[str, str]:
     """The decision of the latest run of each file, by file hash."""
     rows = store.q(db, "SELECT file_hash, decision FROM runs WHERE decision IS NOT NULL ORDER BY id")
@@ -136,7 +148,8 @@ def _decisions(db) -> dict[str, str]:
 
 def items(db) -> list[dict]:
     """What arrived, newest first, then (on the demo company) the sample emails. Each item has key, sample,
-    received_at, sender, subject, body, file_name, file_hash, note, po_refs and status ('New' or the decision)."""
+    received_at, sender, subject, body, file_name, file_hash, note, po_refs, forwarding_code (Gmail's confirmation
+    code, or None) and status ('New' or the decision)."""
     rows = store.q(db, "SELECT id, received_at, sender, subject, body, file_name, file_hash, note, po_refs FROM inbox "
                        f"ORDER BY received_at DESC, id LIMIT {LIST_LIMIT}")
     own = [{"key": f"mail-{r['id']}", "sample": False, "received_at": r["received_at"], "sender": r["sender"],
@@ -146,6 +159,7 @@ def items(db) -> list[dict]:
     decisions = _decisions(db)
     for item in own + samples:
         item["status"] = STATUS.get(decisions.get(item["file_hash"]), "New")
+        item["forwarding_code"] = None if item["sample"] else forwarding_code(item["sender"], item["subject"])
     return own + samples
 
 

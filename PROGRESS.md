@@ -27,7 +27,14 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | R2 | Round 2: WWI India data, storage layer, Supabase schema + RLS, company + CSV import, sign-in (email + demo guest), pages UI, blank new accounts | live on Supabase (project goodinvoice); CI green |
 | R3 | Round 3 (SPEC section 15): mixed PDFs read page by page, sample 14, email intake (per-account forwarding address on one Gmail, sample emails, PO from the email) | built on branch `v3`; rules reader 11/14, 0 false approvals |
 
-## Next (round 3, 2026-12-15)
+## Next (round 3b, 2026-12-15)
+- Owner decision: vendors send to the company's AP mailbox, which forwards to the account's goodinvoice address
+  (SPEC 15.9). Email accounts get a readable code from their sign-in address (asha); AP email in
+  Settings; forwarding steps and Gmail's confirmation code in Process invoice → Email. Migration
+  `20261216000002_goodinvoice_ap_email.sql`. The sign-in-email route to the plain address was built, then set
+  aside (git stash on v3b) in favour of forwarding.
+
+## Round 3 (2026-12-15)
 - Built on branch `v3` (not yet merged): a page with almost no text and a picture covering at least a quarter
   of it is read with OCR, the rest from the text layer (method "mixed"); sample 14 (cover letter + scanned
   invoice) approves; the old reader would HOLD it. Email intake: `engine/mail.py` (parse), `engine/mailbox.py`

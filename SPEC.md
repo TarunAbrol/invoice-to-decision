@@ -587,3 +587,25 @@ connector, as in round 2.
 **Left to the builder:** the exact IMAP calls and Gmail search query (confirmed on the real mailbox once the
 secrets are in place); the layout inside the Choose an invoice card; which supplier and PO sample 14 uses,
 within the rules above; wording, within the copy rules (short, neutral).
+
+### 15.9 Vendors send to the AP mailbox, which forwards to the app (owner decision, 2026-12-15)
+
+Vendors keep emailing the company's own AP mailbox. The company sets that mailbox, once, to forward invoice
+emails to its address on the app's mailbox. The app never signs in to the company's mailbox.
+
+- **A readable address.** An email account's code is its sign-in address before the @ (and before any +), in
+  lower case, keeping only letters, digits, dots, hyphens and underscores: asha@company.example gets
+  `<mailbox>+asha@gmail.com`. When another account already has that code, the next is `asha-2`, and
+  so on. It replaces the random code at sign-up, or at the next sign-in for an existing account. Guests and local
+  files keep a random code. Mail sent to an old code is no longer picked up.
+- **AP email** in Settings → Your company (optional, checked to look like an email address). Supabase: column
+  `accounts.ap_email`, read and changed by the account (migration `goodinvoice_ap_email`).
+- **Process invoice → Email** shows "Your goodinvoice address", the address, and "Forward invoices from
+  <AP email> to this address. Vendors keep sending to <AP email>." (without an AP email: a line pointing to
+  Settings). A **Set up forwarding** expander gives the steps for Gmail (add a forwarding address, confirm the
+  code, a `has:attachment filename:pdf` filter that forwards) and Outlook (a rule: has attachment → forward to).
+- Gmail's confirmation email (from `forwarding-noreply@google.com`, the code in its subject as `(#123456789)`)
+  arrives at the account's address: the list labels it "Forwarding code 123456789" and selecting it shows the
+  code to type into Gmail.
+- Anyone who knows an address can send to it, as anyone can email a real AP mailbox; every invoice still goes
+  through the seven stages, so a fake one is held, rejected or sent for review.

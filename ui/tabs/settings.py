@@ -30,9 +30,13 @@ def _company(db) -> None:
         with st.form("company_form", border=False):
             name = st.text_input("Company name", value=current["name"], key="company_name")
             gstin = st.text_input("GSTIN", value=current["gstin"], key="company_gstin", max_chars=15)
+            ap_email = st.text_input("AP email", value=current["ap_email"], key="company_ap_email",
+                                     placeholder="ap@yourcompany.com",
+                                     help="Where vendors send invoices. Process invoice → Email shows how to "
+                                          "forward them to the app.")
             if st.form_submit_button("Save", key="company_save", type="primary"):
                 try:
-                    company_data.set_company(db, name, gstin)
+                    company_data.set_company(db, name, gstin, ap_email)
                 except ValueError as error:
                     st.error(str(error))
                 else:

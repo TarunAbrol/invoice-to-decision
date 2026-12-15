@@ -98,8 +98,9 @@ def _rules_html(checks: list[tuple[str, str, str]]) -> str:
 
 
 INTAKE = (
-    "- **Email.** Each account has its own forwarding address. Forward an invoice to it, then click Check mail: "
-    "each PDF attached is kept with the sender, the subject and any PO the email names.\n"
+    "- **Email.** Vendors keep sending invoices to your AP mailbox. Forward them automatically to your goodinvoice "
+    "address (Process invoice → Email shows how), then click Check mail: each PDF attached is kept with the "
+    "sender, the subject and any PO the email names.\n"
     "- **Upload** a PDF, or pick a sample invoice.\n"
     "- **Any PDF.** Each page is read from its text layer. A page that is only a picture, a scanned page, is read "
     "with OCR. One PDF can have both, such as a typed cover letter followed by a scanned invoice.\n"

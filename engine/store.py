@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS resolutions (
   id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER, action TEXT, reason TEXT, amount REAL, created_at TEXT);
 CREATE TABLE IF NOT EXISTS accounts (
   id INTEGER PRIMARY KEY CHECK (id = 1), company_name TEXT, company_gstin TEXT, company_state TEXT,
-  uses_own_data INTEGER NOT NULL DEFAULT 0, inbox_code TEXT);
+  uses_own_data INTEGER NOT NULL DEFAULT 0, inbox_code TEXT, ap_email TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS inbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT, message_id TEXT NOT NULL, part_no INTEGER NOT NULL, received_at TEXT,
   sender TEXT, subject TEXT, body TEXT, file_name TEXT, pdf BLOB, file_hash TEXT, note TEXT, po_refs TEXT,
@@ -60,7 +60,8 @@ BILLED_STATUSES = ("Approved", "Approved (partial)", "Paid")
 # Decisions that put a run in the work queue (a REJECT stays until its vendor email is marked sent).
 QUEUED_DECISIONS = ("REVIEW", "HOLD", "REJECT")
 # Columns added after the first release, so workspaces created earlier are upgraded in place.
-ADDED_COLUMNS = {"runs": {"queue_status": "TEXT DEFAULT 'none'"}, "accounts": {"inbox_code": "TEXT"}}
+ADDED_COLUMNS = {"runs": {"queue_status": "TEXT DEFAULT 'none'"},
+                 "accounts": {"inbox_code": "TEXT", "ap_email": "TEXT NOT NULL DEFAULT ''"}}
 
 
 def conn(db):

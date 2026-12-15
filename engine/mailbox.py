@@ -1,7 +1,9 @@
 """The app's Gmail mailbox, read over IMAP.
 
 Every account has its own address on one mailbox through Gmail's plus addressing: mail sent to
-ap-inbox+3f9a1c0b7e2d@example.com arrives in ap-inbox@example.com, and the code after the + says whose it is.
+ap-inbox+asha@example.com arrives in ap-inbox@example.com, and the code after the + says whose it is. An
+email account's code comes from its sign-in address (asha); a guest's is random. A company sets its AP
+mailbox to forward invoices to this address, so vendors keep sending to the address they know.
 The mailbox is set by two secrets, INBOX_ADDRESS and INBOX_APP_PASSWORD (a Gmail app password). Without both,
 email intake is off.
 
@@ -19,7 +21,7 @@ IMAP_HOST, IMAP_PORT = "imap.gmail.com", 993
 TIMEOUT_SECONDS = 15
 MAX_PER_CHECK = 20          # newest emails looked at per check
 DAYS = 30                   # how far back a check looks
-CODE = re.compile(r"[0-9a-f]{12}")
+CODE = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,38}[a-z0-9])?")   # nothing that could change a Gmail search
 LIST_LINE = re.compile(r'\((?P<flags>[^)]*)\) "[^"]*" (?P<name>.+)')
 
 

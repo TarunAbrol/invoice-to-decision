@@ -97,3 +97,10 @@ def test_a_failure_is_a_mailbox_error_that_never_carries_the_password(configured
         mailbox.fetch(CODE, set(), connect=lambda: gmail)
     assert PASSWORD not in str(e.value) and "abcd" not in str(e.value)
     assert gmail.calls[-1] == ("logout",)
+
+
+def test_a_readable_code_makes_a_readable_address_and_nothing_else_does(configured):
+    assert mailbox.address("asha") == "ap-inbox+asha@example.com"
+    assert mailbox.address("ravi.k-2") == "ap-inbox+ravi.k-2@example.com"
+    for bad in ['x" OR y', "a b", "", "-x", "x" * 41, "Upper"]:
+        assert mailbox.address(bad) is None

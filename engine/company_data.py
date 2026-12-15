@@ -34,6 +34,7 @@ PO_OPTIONAL = ("status",)
 MAX_ROWS = 20_000            # per file: keeps an import quick and the free database small
 DEFAULT_TERMS_DAYS = 30
 IFSC = re.compile(r"[A-Z]{4}0[A-Z0-9]{6}")
+EMAIL = re.compile(r"[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+")
 BANK_ACCOUNT = re.compile(r"\d{9,18}")
 
 
@@ -44,30 +45,37 @@ def _this_account(db) -> str:
 
 
 def company(db) -> dict:
-    """Who the invoices must be billed to: {name, gstin, state_code, uses_own_data}."""
+    """Who the invoices must be billed to: {name, gstin, state_code, uses_own_data, ap_email}. ap_email is the
+    mailbox vendors send invoices to ('' until set), which forwards them to the app."""
     store.ensure(db)
     with store.conn(db) as c:
-        row = c.execute("SELECT company_name, company_gstin, company_state, uses_own_data FROM accounts "
+        row = c.execute("SELECT company_name, company_gstin, company_state, uses_own_data, ap_email FROM accounts "
                         f"WHERE {_this_account(db)}").fetchone()
     if not row:   # a local file nobody has changed yet
         return {"name": BUYER["name"], "gstin": BUYER["gstin"], "state_code": BUYER["state_code"],
-                "uses_own_data": False}
+                "uses_own_data": False, "ap_email": ""}
     return {"name": row["company_name"], "gstin": row["company_gstin"], "state_code": row["company_state"],
-            "uses_own_data": bool(row["uses_own_data"])}
+            "uses_own_data": bool(row["uses_own_data"]), "ap_email": row["ap_email"] or ""}
 
 
-def set_company(db, name: str, gstin: str) -> None:
-    """Change the company the invoices are billed to. Raises ValueError with a message for the person."""
+def set_company(db, name: str, gstin: str, ap_email: str = "") -> None:
+    """Change the company the invoices are billed to, and its AP mailbox (optional). Raises ValueError with a
+    message for the person."""
     name, gstin = (name or "").strip(), re.sub(r"\s", "", gstin or "").upper()
+    ap_email = (ap_email or "").strip().lower()
     # a blank name would leave the checks and emails saying nothing about who is billed
     if not name:
         raise ValueError("Enter your company name.")
     # a mistyped GSTIN would warn "not billed to us" on every invoice
     if not gst.is_valid(gstin):
         raise ValueError(f"{gstin or 'That'} is not a valid GSTIN (15 characters with a checksum). Check for typos.")
+    # the forwarding steps name this mailbox: a typo would send the person to set up the wrong one
+    if ap_email and not EMAIL.fullmatch(ap_email):
+        raise ValueError(f"{ap_email} is not an email address. Check for typos.")
     store.ensure(db)
     with store.conn(db) as c:
         _set_profile(c, db, name, gstin, gstin[:2])
+        c.execute(f"UPDATE accounts SET ap_email = ? WHERE {_this_account(db)}", (ap_email,))
 
 
 def _set_profile(c, db, name: str, gstin: str, state_code: str) -> None:

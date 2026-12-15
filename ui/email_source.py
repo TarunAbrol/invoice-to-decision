@@ -1,4 +1,5 @@
-"""The Email source of Process invoice: the account's own address, Check mail, and the emails that arrived."""
+"""The Email source of Process invoice: the account's own address and how to forward to it from the company's AP
+mailbox, Check mail, and the emails that arrived."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -6,10 +7,20 @@ from email.utils import parseaddr
 
 import streamlit as st
 
-from engine import inbox, mailbox
+from engine import company_data, inbox, mailbox
 
 IST = timezone(timedelta(hours=5, minutes=30))    # times are shown in India time
 BODY_LINES = 6                                    # lines of the email shown above the preview
+FORWARDING_STEPS = """**Gmail**
+1. Settings → See all settings → **Forwarding and POP/IMAP** → Add a forwarding address: `{address}`.
+2. Gmail sends a confirmation code to that address. Click **Check mail** here and type the code into Gmail.
+3. Search for `has:attachment filename:pdf` → Create filter → **Forward it to** `{address}`.
+
+**Outlook**
+1. Settings → Mail → **Rules** → Add new rule.
+2. Condition: **Has attachment**. Action: **Forward to** `{address}`.
+
+In Microsoft 365, an admin may need to allow forwarding outside the company."""
 
 
 def _when(iso: str | None) -> str:
@@ -26,7 +37,8 @@ def _who(sender: str | None) -> str:
 
 def _label(item: dict) -> str:
     """One line per email: when, who, subject, which PDF, and whether it was processed."""
-    status = item["note"] or item["status"]
+    status = (f"Forwarding code {item['forwarding_code']}" if item.get("forwarding_code")
+              else item["note"] or item["status"])
     if item["sample"]:
         return " · ".join(["Sample", _who(item["sender"]), item["subject"], status])
     parts = [_when(item["received_at"]), _who(item["sender"]), item["subject"] or "(no subject)"]
@@ -53,8 +65,16 @@ def choose(db, passcode_ok) -> tuple[bytes | None, str | None, dict | None]:
     code = inbox.code(db)
     address = mailbox.address(code)
     if address:
-        st.markdown("**Forward invoices to**")
+        st.markdown("**Your goodinvoice address**")
         st.code(address, language=None)
+        ap_email = company_data.company(db)["ap_email"]
+        if ap_email:
+            st.caption(f"Forward invoices from {ap_email} to this address. Vendors keep sending to {ap_email}.")
+        else:
+            st.caption("Set your AP mailbox to forward invoices here; vendors keep sending to the address they know. "
+                       "Add your AP email in Settings.")
+        with st.expander("Set up forwarding", icon=":material/forward_to_inbox:"):
+            st.markdown(FORWARDING_STEPS.format(address=address))
         st.caption("Emails go to a shared demo mailbox. Don't send confidential documents.")
         _check(db, code)
     else:
@@ -69,6 +89,10 @@ def choose(db, passcode_ok) -> tuple[bytes | None, str | None, dict | None]:
     item = items[key]
     body = "\n".join((item["body"] or "").strip().splitlines()[:BODY_LINES])
     st.text(f"From: {item['sender']}\nSubject: {item['subject']}\n\n{body}")      # plain text, never HTML
+    if item["forwarding_code"]:     # Gmail asking to confirm the AP mailbox's forwarding: the person needs the code
+        st.success(f"Gmail forwarding code: {item['forwarding_code']}. Type it into Gmail to finish setting up "
+                   "forwarding.", icon=":material/key:")
+        return None, None, None
     if item["note"]:
         st.info(item["note"], icon=":material/info:")
         return None, None, None
