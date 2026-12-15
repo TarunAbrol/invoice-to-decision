@@ -65,3 +65,13 @@ def test_how_it_works_tab_explains_stages_rules_and_confidence(tmp_path, monkeyp
     assert "×0.6" in page and "×0.9" in page                                 # factors from the engine
     for checks in how.RULES.values():
         assert all(name in page for name, _, _ in checks)
+
+
+def test_how_it_works_explains_email_intake_mixed_pdfs_and_the_po_from_email(tmp_path, monkeypatch):
+    monkeypatch.setattr(workspace, "WORKSPACES", tmp_path)
+    app = open_app("how")
+    page = " ".join(m.value for m in app.markdown)
+    assert "Forward" in page and "Check mail" in page                        # email intake
+    assert "scanned page" in page and "cover letter" in page                 # mixed PDFs
+    assert "the email names" in page                                         # the PO taken from the email
+    assert "taken from the email" in page                                    # the new confidence factor label

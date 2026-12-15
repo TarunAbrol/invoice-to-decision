@@ -1,5 +1,5 @@
-"""Process invoice: pick a sample or upload a PDF, choose the AI reader, watch the 7 stages run live,
-and get the decision with its reasons, next action and vendor email."""
+"""Process invoice: pick a sample, an email or an uploaded PDF, choose the AI reader, watch the 7 stages run
+live, and get the decision with its reasons, next action and vendor email."""
 from __future__ import annotations
 
 import hmac
@@ -16,7 +16,7 @@ from engine.reader import UnreadableDocument, ocr_available
 from engine.settings import get_setting
 
 from .. import compare as compare_ui
-from .. import picker
+from .. import email_source, picker
 from ..assist_panel import ai_draft
 from ..components import (ai_read_panel, card_title, chip, decision_card, fields_view, first_page_image, pending_steps,
                           stepper_html, steps_from_result)
@@ -38,6 +38,7 @@ SAMPLES = {
     "11_phone_company_bundled_implied_po.pdf": "One lump-sum line; PO only implied",
     "12_graphic_design_phone_photo.pdf": "Phone photo of a printed invoice",
     "13_adatum_missing_number.pdf": "Invoice number missing",
+    "14_adatum_cover_letter_and_scan.pdf": "Typed cover letter, then the invoice as a scan",
 }
 
 
@@ -52,20 +53,23 @@ def _passcode_ok() -> bool:
     return bool(typed) and hmac.compare_digest(typed, expected)
 
 
-def _choose_invoice(own_data: bool) -> tuple[bytes | None, str | None]:
+def _choose_invoice(db: Path, own_data: bool) -> tuple[bytes | None, str | None, dict | None]:
+    """The PDF to process, its name, and the email it came with (None for a sample or an upload)."""
     # with its own suppliers and POs an account sees no samples: they are billed to the demo company
-    source = "Upload a PDF" if own_data else (
-        st.segmented_control("Source", ["Sample invoice", "Upload a PDF"], default="Sample invoice",
-                             key="source", label_visibility="collapsed") or "Sample invoice")
+    options = ["Email", "Upload a PDF"] if own_data else ["Sample invoice", "Email", "Upload a PDF"]
+    source = st.segmented_control("Source", options, default=options[0], key="source",
+                                  label_visibility="collapsed") or options[0]
     if source == "Sample invoice":
         choice = st.selectbox("Sample", list(SAMPLES), key="sample",
                               format_func=lambda k: f"{k[:2]} · {SAMPLES[k]}")
-        return (Path(INVOICES) / choice).read_bytes(), choice
+        return (Path(INVOICES) / choice).read_bytes(), choice, None
+    if source == "Email":
+        return email_source.choose(db, _passcode_ok)
     if not _passcode_ok():
-        return None, None
+        return None, None, None
     upload = st.file_uploader("Invoice PDF", type=["pdf"], key="upload")
     st.caption("Files are read by the selected AI provider. Don't upload confidential documents.")
-    return (upload.getvalue(), upload.name) if upload else (None, None)
+    return (upload.getvalue(), upload.name, None) if upload else (None, None, None)
 
 
 def _reader_bar() -> None:
@@ -105,7 +109,7 @@ def render(db: Path, policy: Policy, pace: float) -> None:
     left, right = st.columns([0.4, 0.6], gap="medium")
     with left, st.container(key="card-input"):
         card_title("Choose an invoice", step=1)
-        pdf_bytes, name = _choose_invoice(company["uses_own_data"])
+        pdf_bytes, name, email = _choose_invoice(db, company["uses_own_data"])
         if pdf_bytes:
             image = first_page_image(pdf_bytes)
             if image:
@@ -118,6 +122,8 @@ def render(db: Path, policy: Policy, pace: float) -> None:
 
     with right:
         if comparing:
+            if email:
+                st.caption("Compare mode reads the PDF only: the email's PO is not used.")
             compare_ui.render(pdf_bytes, name, policy, go)
             return
         with st.container(key="card-live"):
@@ -127,11 +133,12 @@ def render(db: Path, policy: Policy, pace: float) -> None:
             stepper.markdown(stepper_html(steps_from_result(last) if last else pending_steps(STAGES)),
                              unsafe_allow_html=True)
             if go and pdf_bytes:
-                _run_live(db, pdf_bytes, name, policy, pace, stepper)
+                _run_live(db, pdf_bytes, name, policy, pace, stepper, email)
         _result_cards()
 
 
-def _run_live(db: Path, pdf_bytes: bytes, name: str, policy: Policy, pace: float, stepper) -> None:
+def _run_live(db: Path, pdf_bytes: bytes, name: str, policy: Policy, pace: float, stepper,
+              email: dict | None = None) -> None:
     steps = pending_steps(STAGES)
 
     def on_stage(event):
@@ -147,7 +154,8 @@ def _run_live(db: Path, pdf_bytes: bytes, name: str, policy: Policy, pace: float
 
     try:
         st.session_state["last"] = run(pdf_bytes, name, policy, db=db, model_id=picker.selected_model_id(),
-                                       fresh=st.session_state.get("fresh_read", False), on_stage=on_stage)
+                                       fresh=st.session_state.get("fresh_read", False), on_stage=on_stage,
+                                       email=email)
     except UnreadableDocument as e:
         st.session_state.pop("last", None)
         st.error(str(e), icon=":material/error:")

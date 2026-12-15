@@ -130,9 +130,14 @@ def decision_banner(r: dict) -> str:
     po = r.get("po_matched") or "None matched"
     if r.get("po_matched") and po_info.get("method") == "inferred":
         po += " (inferred)"
+    elif r.get("po_matched") and po_info.get("method") == "email":
+        po += " (from the email)"
     seconds = f"{r['duration_ms'] / 1000:.1f} s"
     meta = [chip(f"Confidence {r['confidence_level']} · {r['confidence']:.0%}", muted=True),
             chip(seconds, muted=True), chip(f"Run #{r['run_id']}", muted=True)]
+    if r.get("email"):   # it arrived by email: say from whom
+        meta.insert(0, chip(f"From email · {r['email'].get('sender') or 'unknown sender'}", muted=True,
+                            icon_name="mail"))
     facts = [("Vendor", r.get("vendor_name") or f.get("vendor_name") or "Unknown"),
              ("Invoice no.", f.get("invoice_number") or "Not printed"),
              ("Amount", inr(f.get("total"))), ("Purchase order", po)]

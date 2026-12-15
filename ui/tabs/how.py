@@ -1,4 +1,4 @@
-"""How it works: the seven stages, how a decision is chosen, how confidence is scored, every rule in plain
+"""How it works: where invoices come from, the seven stages, how a decision is chosen, how confidence is scored, every rule in plain
 English, and how the AI fits in. The confidence figures come from the engine itself, so this page can't
 drift from what the pipeline does.
 """
@@ -18,7 +18,7 @@ digraph {
   node [shape=box, style="rounded,filled", fillcolor="#ffffff", color="#d0d5dd", fontname="Helvetica",
         fontsize=11, fontcolor="#101828", width=3.4, margin="0.16,0.07"];
   edge [color="#98a2b3", arrowsize=0.6];
-  read [label="1. Read document\\ntext layer, or OCR for scans"];
+  read [label="1. Read document\\ntext layer; OCR for scanned pages"];
   extract [label="2. Extract fields\\nAI reader (optional) + rules reader"];
   validate [label="3. Validate invoice\\narithmetic, GST, GSTIN, dates"];
   vendor [label="4. Verify vendor & bank\\nagainst the vendor master"];
@@ -42,7 +42,7 @@ UNCERTAIN_READ = "REJECT; REVIEW if read by OCR or the readers disagree"
 # Every check, grouped by stage: what it looks at, and what happens when it fails.
 RULES = {
     "Read and extract": [
-        ("Readable", "Some text could be read, by the text layer, OCR or an AI reader.", "REVIEW"),
+        ("Readable", "Every page could be read: from its text layer, with OCR, or by an AI reader.", "REVIEW"),
         ("Readers agree", "The AI and rules readers agree on the invoice number, PO and amounts.", "REVIEW"),
     ],
     "Validate invoice": [
@@ -67,8 +67,9 @@ RULES = {
         ("Possible re-billing", "No earlier invoice with the same amount within a few days.", "REVIEW"),
     ],
     "Match purchase order": [
-        ("Purchase order", "The printed PO exists and is this vendor's; with none printed, one open PO "
-                           "clearly fits the amount and items (inferred).", "REVIEW"),
+        ("Purchase order", "The printed PO exists and is this vendor's. With none printed: the one PO of this "
+                           "vendor's that the email names, or else one open PO that clearly fits the amount "
+                           "and items (inferred).", "REVIEW"),
         ("PO status", "The PO is still open.", "REVIEW"),
         ("Amount vs PO", "What was billed before plus this invoice stays within the PO value plus "
                          "tolerance.", "REVIEW, with an approve-partial option"),
@@ -96,7 +97,20 @@ def _rules_html(checks: list[tuple[str, str, str]]) -> str:
             f'</tr>{rows}</table>')
 
 
+INTAKE = (
+    "- **Email.** Each account has its own forwarding address. Forward an invoice to it, then click Check mail: "
+    "each PDF attached is kept with the sender, the subject and any PO the email names.\n"
+    "- **Upload** a PDF, or pick a sample invoice.\n"
+    "- **Any PDF.** Each page is read from its text layer. A page that is only a picture, a scanned page, is read "
+    "with OCR. One PDF can have both, such as a typed cover letter followed by a scanned invoice.\n"
+    "- **A PO from the email.** When the invoice prints no PO and the email names exactly one of this vendor's "
+    "POs, that PO is matched, and confidence drops as it does for an inferred PO.")
+
+
 def render() -> None:
+    with st.container(key="card-how-intake"):
+        card_title("Where invoices come from")
+        st.markdown(INTAKE)
     left, right = st.columns([0.42, 0.58], gap="medium")
     with left, st.container(key="card-how-stages"):
         card_title("Seven stages")

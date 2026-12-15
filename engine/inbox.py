@@ -154,3 +154,11 @@ def pdf(db, key: str) -> bytes | None:
     rows = store.q(db, "SELECT pdf FROM inbox WHERE id = ?", (int(key.removeprefix("mail-")),))
     data = rows[0]["pdf"] if rows else None
     return bytes(data) if data is not None else None
+
+
+def pdf_by_hash(db, file_hash: str | None) -> bytes | None:
+    """A PDF this account kept from email, found by its content hash (for the Review preview), or None."""
+    if not file_hash:
+        return None
+    rows = store.q(db, "SELECT pdf FROM inbox WHERE file_hash = ? AND pdf IS NOT NULL LIMIT 1", (file_hash,))
+    return bytes(rows[0]["pdf"]) if rows else None

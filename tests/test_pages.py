@@ -104,5 +104,84 @@ def test_once_set_up_an_account_uploads_its_own_invoices_and_sees_no_samples(bla
     assert company_data.import_own_data(db, company_data.VENDORS_TEMPLATE, company_data.POS_TEMPLATE) == []
     open_page(blank_app, "process")
     assert "sample" not in [s.key for s in blank_app.selectbox]
+    choose_source(blank_app, "Upload a PDF")                  # Email comes first for an account's own data
     assert blank_app.file_uploader
     assert "Acme Traders Pvt Ltd" in header_tagline(blank_app)
+
+
+# ---------------- invoices by email (SPEC section 15) ----------------
+from conftest import requires_tesseract  # noqa: E402
+from engine import inbox  # noqa: E402
+
+
+def choose_source(app, source):
+    app.segmented_control(key="source").set_value(source).run()
+    assert not app.exception, app.exception
+
+
+def test_the_demo_company_shows_sample_emails_even_without_a_mailbox(app):
+    open_page(app, "process")
+    assert app.segmented_control(key="source").options == ["Sample invoice", "Email", "Upload a PDF"]
+    choose_source(app, "Email")
+    assert any("Email intake isn't set up on this server." in i.value for i in app.info)
+    assert app.selectbox(key="email_item").value == "sample-1"
+    app.selectbox(key="email_item").set_value("sample-4").run()        # "Invoice to follow": no PDF
+    assert any("No PDF attached" in i.value for i in app.info)
+    assert next(b for b in app.button if b.label == "Run process").disabled
+
+
+@requires_tesseract
+def test_a_sample_email_runs_end_to_end_with_its_po_from_the_email(app):
+    open_page(app, "process")
+    choose_source(app, "Email")
+    app.selectbox(key="email_item").set_value("sample-2").run()
+    assert any("Subject: Invoice GRD/2026/0087 against PO-2026-0022" in t.value for t in app.text)
+    next(b for b in app.button if b.label == "Run process").click().run()
+    assert not app.exception
+    r = app.session_state["last"]
+    assert (r["decision"], r["po_info"]["method"]) == ("APPROVE", "email")
+    assert any("From email" in m.value for m in app.markdown)            # on the decision card
+
+
+def test_with_a_mailbox_the_account_sees_its_address_and_checks_mail(app, monkeypatch):
+    monkeypatch.setenv("INBOX_ADDRESS", "ap-inbox@example.com")
+    monkeypatch.setenv("INBOX_APP_PASSWORD", "abcdefghijklmnop")
+    checks = []
+    monkeypatch.setattr(inbox, "check", lambda db, connect=None: checks.append(db) or None)
+    open_page(app, "process")
+    choose_source(app, "Email")
+    code = inbox.code(workspace.db_path(app.session_state["workspace_id"]))
+    assert any(c.value == f"ap-inbox+{code}@example.com" for c in app.code)
+    assert len(checks) == 1                                              # checked once on opening Email
+    app.run()
+    assert len(checks) == 1                                              # not again on every rerun
+    next(b for b in app.button if b.label == "Check mail").click().run()
+    assert len(checks) == 2
+
+
+def test_an_emailed_file_that_is_not_a_pdf_gets_a_plain_message(app):
+    db = workspace.db_path(app.session_state["workspace_id"])
+    from email.message import EmailMessage
+
+    from engine import mail
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"], m["Date"] = "a@example.com", "x@example.com", "Invoice", "Tue, 15 Dec 2026 10:40:00 +0530"
+    m.set_content("attached")
+    m.add_attachment(b"this is not a pdf", maintype="application", subtype="pdf", filename="invoice.pdf")
+    inbox.keep(db, "2001", mail.parse_email(m.as_bytes()))
+    open_page(app, "process")
+    choose_source(app, "Email")
+    assert app.selectbox(key="email_item").value.startswith("mail-")      # its own email comes first
+    next(b for b in app.button if b.label == "Run process").click().run()
+    assert not app.exception
+    assert any("couldn't be opened as a PDF" in e.value for e in app.error)
+
+
+def test_an_account_on_its_own_data_starts_on_email_and_sees_no_samples(blank_app):
+    db = workspace.db_path(blank_app.session_state["workspace_id"])
+    company_data.set_company(db, "Acme Traders Pvt Ltd", ACME_GSTIN)
+    assert company_data.import_own_data(db, company_data.VENDORS_TEMPLATE, company_data.POS_TEMPLATE) == []
+    open_page(blank_app, "process")
+    assert blank_app.segmented_control(key="source").options == ["Email", "Upload a PDF"]
+    assert blank_app.segmented_control(key="source").value == "Email"
+    assert any("No emails yet" in c.value for c in blank_app.caption)

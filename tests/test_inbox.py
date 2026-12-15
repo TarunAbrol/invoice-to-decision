@@ -105,3 +105,11 @@ def test_a_failed_check_says_one_line_and_never_logs_the_password(fresh_db, conf
 
 def test_without_the_secrets_checking_says_email_is_off(fresh_db):
     assert inbox.check(fresh_db) == "Email intake isn't set up on this server."
+
+
+def test_a_kept_pdf_can_be_found_by_its_hash_for_the_review_preview(fresh_db):
+    from engine.reader import file_sha256
+    inbox.keep(fresh_db, "1001", parsed(pdfs=(("a.pdf", PDF),)))
+    assert inbox.pdf_by_hash(fresh_db, file_sha256(PDF)) == PDF
+    assert inbox.pdf_by_hash(fresh_db, "0" * 64) is None
+    assert inbox.pdf_by_hash(fresh_db, None) is None

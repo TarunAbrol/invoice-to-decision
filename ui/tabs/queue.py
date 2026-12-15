@@ -11,7 +11,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from engine import queue
+from engine import inbox, queue
 from engine.ai.assist import template_email
 from engine.config import INVOICES, Policy
 from engine.reader import file_sha256
@@ -38,9 +38,11 @@ def _sample_paths() -> dict[str, str]:
     return {file_sha256(p.read_bytes()): str(p) for p in Path(INVOICES).glob("*.pdf")}
 
 
-def _preview(file_hash: str | None) -> None:
+def _preview(db: Path, file_hash: str | None) -> None:
+    """The first page of a sample, or of a PDF kept from email; uploads are not stored, so they have none."""
     path = _sample_paths().get(file_hash or "")
-    image = first_page_image(Path(path).read_bytes()) if path else None
+    data = Path(path).read_bytes() if path else inbox.pdf_by_hash(db, file_hash)
+    image = first_page_image(data) if data else None
     if image:
         st.image(image, width="stretch")
     else:
@@ -130,4 +132,4 @@ def render(db: Path, policy: Policy) -> None:
                 _form(db, item, suggestion, policy)
             with right:
                 st.markdown(f'<div class="itd-section">{esc(item["file_name"])}</div>', unsafe_allow_html=True)
-                _preview(item["file_hash"])
+                _preview(db, item["file_hash"])
