@@ -3,7 +3,8 @@ import sqlite3
 
 import pytest
 
-from engine import queue, store
+from engine import queue, store, teams
+from engine.db import Tenant
 from engine.pipeline import run
 
 from conftest import TODAY, golden, pdf
@@ -171,3 +172,19 @@ def test_the_same_invoice_cant_be_approved_twice_from_the_queue(fresh_db):
         queue.resolve(fresh_db, second["run_id"], "approve", "Vendor confirmed the invoice by phone")
     assert len([r for r in store.ledger(fresh_db) if r["source_run"] in (first["run_id"], second["run_id"])]) == 1
     queue.resolve(fresh_db, second["run_id"], "reject", "Duplicate of the one approved earlier")   # still possible
+
+
+def test_every_action_records_who(fresh_db):
+    file = "04_northwind_cars_over_billing.pdf"
+    r = run(pdf(file), file, db=fresh_db, today=TODAY, fields_override=golden(file))
+    assert store.runs(fresh_db)[-1]["actor_name"] == "You"                 # a local workspace is one person
+    [item] = queue.open_items(fresh_db)
+    assert item["processed_by"] == "You"
+    queue.resolve(fresh_db, r["run_id"], "note", "Asked the buyer about it")
+    queue.resolve(fresh_db, r["run_id"], "reject", "Over the PO, sent back")
+    assert [(x["action"], x["actor_name"]) for x in store.resolutions(fresh_db, r["run_id"])] == \
+        [("note", "You"), ("reject", "You")]
+
+
+def test_a_signed_in_person_is_recorded_by_name():
+    assert teams.who(Tenant("x", "Asha Rao", "clerk")) == "Asha Rao"

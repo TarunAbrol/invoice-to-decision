@@ -41,12 +41,14 @@ CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT, finished_at TEXT, duration_ms INTEGER,
   file_name TEXT, file_hash TEXT, decision TEXT, vendor TEXT, invoice_number TEXT, total REAL,
   po_number TEXT, headline TEXT, result_json TEXT, ai_model TEXT, ai_input_mode TEXT, ai_input_tokens INTEGER,
-  ai_output_tokens INTEGER, ai_cost_usd REAL, ai_latency_ms INTEGER, queue_status TEXT DEFAULT 'none');
+  ai_output_tokens INTEGER, ai_cost_usd REAL, ai_latency_ms INTEGER, queue_status TEXT DEFAULT 'none',
+  actor_name TEXT);
 CREATE TABLE IF NOT EXISTS stages (
   run_id INTEGER, idx INTEGER, name TEXT, status TEXT, started_at TEXT, duration_ms INTEGER,
   summary TEXT, detail_json TEXT);
 CREATE TABLE IF NOT EXISTS resolutions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER, action TEXT, reason TEXT, amount REAL, created_at TEXT);
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER, action TEXT, reason TEXT, amount REAL, created_at TEXT,
+  actor_name TEXT);
 CREATE TABLE IF NOT EXISTS accounts (
   id INTEGER PRIMARY KEY CHECK (id = 1), company_name TEXT,
   uses_own_data INTEGER NOT NULL DEFAULT 0, inbox_code TEXT, ap_email TEXT NOT NULL DEFAULT '',
@@ -62,7 +64,8 @@ BILLED_STATUSES = ("Approved", "Approved (partial)", "Paid")
 # Decisions that put a run in the work queue (a REJECT stays until its vendor email is marked sent).
 QUEUED_DECISIONS = ("REVIEW", "HOLD", "REJECT")
 # Columns added after the first release, so workspaces created earlier are upgraded in place.
-ADDED_COLUMNS = {"runs": {"queue_status": "TEXT DEFAULT 'none'"},
+ADDED_COLUMNS = {"runs": {"queue_status": "TEXT DEFAULT 'none'", "actor_name": "TEXT"},
+                 "resolutions": {"actor_name": "TEXT"},
                  "accounts": {"inbox_code": "TEXT", "ap_email": "TEXT NOT NULL DEFAULT ''", "updated_by": "TEXT",
                               "updated_at": "TEXT"}}
 
@@ -188,8 +191,9 @@ def add_to_ledger(db: Path, row: dict):
 
 def start_run(db: Path, file_name, file_hash) -> int:
     with conn(db) as c:
-        row = c.execute("INSERT INTO runs (started_at, file_name, file_hash) VALUES (?,?,?) RETURNING id",
-                        (datetime.now().isoformat(timespec="seconds"), file_name, file_hash)).fetchone()
+        # who processed it: the audit trail names the person, not just the company
+        row = c.execute("INSERT INTO runs (started_at, file_name, file_hash, actor_name) VALUES (?,?,?,?) RETURNING id",
+                        (datetime.now().isoformat(timespec="seconds"), file_name, file_hash, teams.who(db))).fetchone()
         return row["id"]
 
 
@@ -217,7 +221,7 @@ def finish_run(db: Path, run_id, result: dict, duration_ms: int):
 
 def runs(db: Path):
     return q(db, "SELECT id, started_at, file_name, decision, vendor, invoice_number, total, po_number, headline, "
-             "duration_ms, queue_status FROM runs ORDER BY id DESC")
+             "duration_ms, queue_status, actor_name FROM runs ORDER BY id DESC")
 
 
 def run_detail(db: Path, run_id):

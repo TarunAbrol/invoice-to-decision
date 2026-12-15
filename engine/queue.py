@@ -56,7 +56,8 @@ def open_items(db: Path) -> list[dict]:
         result = json.loads(row["result_json"])
         items.append({"run_id": row["id"], "decision": row["decision"], "file_name": row["file_name"],
                       "vendor": row["vendor"], "invoice_number": row["invoice_number"], "total": row["total"],
-                      "headline": row["headline"], "started_at": row["started_at"], "file_hash": row["file_hash"], "result": result,
+                      "headline": row["headline"], "started_at": row["started_at"], "file_hash": row["file_hash"],
+                      "processed_by": row["actor_name"] or "", "result": result,
                       "actions": allowed_actions(result), "resolutions": store.resolutions(db, row["id"])})
     return items
 
@@ -154,7 +155,7 @@ def resolve(db: Path, run_id: int, action: str, reason: str | None, *, confirmed
         _refuse_if_already_paid(db, run_id, result, policy or Policy())
     resolution = {"run_id": run_id, "action": action, "reason": reason,
                   "amount": ledger_row["total"] if ledger_row else None,
-                  "created_at": datetime.now().isoformat(timespec="seconds")}
+                  "created_at": datetime.now().isoformat(timespec="seconds"), "actor_name": teams.who(db)}
     with store.conn(db) as c:  # one transaction: all of it happens, or none of it
         if action not in ("keep_hold", NOTE):
             # Only one resolution can close an item, even if the form is submitted twice at once.
@@ -163,6 +164,7 @@ def resolve(db: Path, run_id: int, action: str, reason: str | None, *, confirmed
                 raise ValueError("This item has already been resolved.")
         if ledger_row:
             store.insert_ledger_row(c, ledger_row, status)
-        c.execute("INSERT INTO resolutions (run_id, action, reason, amount, created_at) VALUES (?,?,?,?,?)",
-                  (run_id, action, reason, resolution["amount"], resolution["created_at"]))
+        c.execute("INSERT INTO resolutions (run_id, action, reason, amount, created_at, actor_name) "
+                  "VALUES (?,?,?,?,?,?)", (run_id, action, reason, resolution["amount"], resolution["created_at"],
+                                           resolution["actor_name"]))
     return resolution

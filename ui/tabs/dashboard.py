@@ -36,7 +36,7 @@ def _runs_table(frame: pd.DataFrame) -> None:
         "file_name": "File", "decision": "Decision", "vendor": "Vendor", "invoice_number": "Invoice no.",
         "total": st.column_config.NumberColumn("Total ($)", format="dollar"),
         "po_number": "PO", "duration_ms": st.column_config.NumberColumn("Time (ms)", format="%d"),
-        "headline": "Summary"})
+        "headline": "Summary", "actor_name": "By"})
 
 
 def _resolutions(db: Path, run_id: int) -> None:
@@ -45,8 +45,9 @@ def _resolutions(db: Path, run_id: int) -> None:
     if not rows:
         return
     st.markdown('<div class="itd-section">Work queue actions</div>', unsafe_allow_html=True)
-    table = pd.DataFrame([{"When": r["created_at"].replace("T", " "), "Action": queue.ACTION_LABELS[r["action"]],
-                           "Reason": r["reason"], "Amount ($)": r["amount"]} for r in rows])
+    table = pd.DataFrame([{"When": r["created_at"].replace("T", " "), "By": r.get("actor_name") or "",
+                           "Action": queue.ACTION_LABELS[r["action"]], "Reason": r["reason"], "Amount ($)": r["amount"]}
+                          for r in rows])
     st.dataframe(table, hide_index=True, width="stretch", column_config={
         "Amount ($)": st.column_config.NumberColumn(format="dollar")})
 
@@ -104,8 +105,8 @@ def render(db: Path, minutes_per_invoice: float = kpis.MINUTES_PER_INVOICE) -> N
 
     with st.container(key="card-dash-runs"):
         card_title("All runs")
-        _runs_table(done[["id", "started_at", "file_name", "decision", "vendor", "invoice_number", "total",
-                          "po_number", "duration_ms"]])
+        _runs_table(done[["id", "started_at", "actor_name", "file_name", "decision", "vendor", "invoice_number",
+                          "total", "po_number", "duration_ms"]])
 
     with st.container(key="card-dash-audit"):
         card_title("Audit trail")

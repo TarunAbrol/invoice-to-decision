@@ -1,7 +1,8 @@
 """Work queue: invoices waiting for a person (REVIEW, HOLD, and REJECTs whose vendor email isn't sent yet).
 
-Each item shows the decision, why, the next action and the invoice, with a form to resolve it. Every
-action needs a reason; releasing a HOLD also needs the confirmation that the vendor was called on the
+Each item shows the decision, why, who processed it, the trail of what people did, and the invoice, with a form
+to act on it. An Admin resolves items; anyone can add a note, which leaves the item open. Every action needs a
+reason; releasing a HOLD also needs the confirmation that the vendor was called on the
 number in the vendor master. With an AI reader chosen, an item can also get an AI-drafted vendor email and,
 when only the PO is missing, a suggested PO to accept.
 """
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from engine import inbox, queue
+from engine import inbox, queue, teams
 from engine.ai.assist import template_email
 from engine.config import INVOICES, Policy
 from engine.reader import file_sha256
@@ -29,6 +30,7 @@ DONE_TEXT = {
     "keep_hold": "Still on hold; your note is logged.", "release": "Released and added to the ledger.",
     "reject_fraud": "Rejected as fraud.", "mark_email_sent": "Marked as sent.",
     "accept_suggestion": "Approved against the suggested PO and added to the ledger.",
+    queue.NOTE: "Note added. The item stays open.",
 }
 
 
@@ -70,15 +72,20 @@ def _flash() -> None:
 def _history(item: dict) -> None:
     if not item["resolutions"]:
         return
-    st.markdown('<div class="itd-section">Earlier notes</div>', unsafe_allow_html=True)
+    st.markdown('<div class="itd-section">Trail</div>', unsafe_allow_html=True)
     for r in item["resolutions"]:
-        st.caption(f"{nice_date(r['created_at'])} · {queue.ACTION_LABELS[r['action']]}: {r['reason']}")
+        who = f"{r['actor_name']} · " if r.get("actor_name") else ""
+        st.caption(f"{nice_date(r['created_at'])} · {who}{queue.ACTION_LABELS[r['action']]}: {r['reason']}")
 
 
 def _form(db: Path, item: dict, suggestion: dict | None, policy: Policy) -> None:
     run_id = item["run_id"]
     # Accept suggestion is offered once there is a suggested PO that passed the rules check
     actions = [a for a in item["actions"] if a != "accept_suggestion" or suggestion]
+    if teams.role_of(db) != "admin":
+        actions = []
+        st.caption("Only an Admin can approve, reject or release. You can add a note for them.")
+    actions.append(queue.NOTE)
     with st.form(key=f"form-{run_id}", border=False):
         action = st.radio("Action", actions, key=f"action-{run_id}", horizontal=True,
                           format_func=lambda a: queue.ACTION_LABELS[a])
@@ -99,7 +106,7 @@ def _form(db: Path, item: dict, suggestion: dict | None, policy: Policy) -> None
     po_number = suggestion["po_number"] if suggestion and action == "accept_suggestion" else None
     try:
         queue.resolve(db, run_id, action, reason, confirmed_call=confirmed, po_number=po_number, policy=policy)
-    except ValueError as e:
+    except (ValueError, teams.NotAllowed) as e:
         st.error(str(e), icon=":material/error:")
         return
     email = template_email(item["result"]) if action in ("reject", "mark_email_sent") else None
@@ -124,6 +131,8 @@ def render(db: Path, policy: Policy) -> None:
         with st.expander(title, icon=f":material/{ICONS[item['decision']]}:"):
             left, right = st.columns([0.68, 0.32], gap="medium")
             with left:
+                if item["processed_by"]:
+                    st.caption(f"Processed by {item['processed_by']} on {nice_date(item['started_at'])}")
                 decision_card(item["result"])
                 ai_draft(item["result"], f"qdraft-{item['run_id']}", model_id)
                 suggestion = po_suggestion(db, item, model_id, policy)

@@ -67,7 +67,7 @@ def test_queue_tab_shows_the_held_invoice_with_its_actions(held_run):
     app = open_app()
     assert not app.exception
     assert [m.value for m in app.metric][:3] == ["1", "0", "0"]                    # on hold, review, rejected
-    assert app.radio(key=f"action-{run_id}").options == ["Keep on hold", "Release", "Reject as fraud"]
+    assert app.radio(key=f"action-{run_id}").options == ["Keep on hold", "Release", "Reject as fraud", "Add note"]
 
 
 def test_release_from_the_queue_needs_the_call_confirmation(held_run):
@@ -100,7 +100,7 @@ def test_short_reason_is_explained_and_nothing_changes(held_run):
 def test_accepting_a_suggested_po_from_the_queue(po_review):
     db, run_id, _ = po_review
     app = open_app("fake")
-    assert app.radio(key=f"action-{run_id}").options == ["Approve", "Reject"]   # nothing to accept yet
+    assert app.radio(key=f"action-{run_id}").options == ["Approve", "Reject", "Add note"]   # nothing to accept yet
     click(app, f"suggest-{run_id}")
     assert any("Suggested: PO-2026-0030. Reason: Same USB flash drives" in i.value for i in app.info)
     app.radio(key=f"action-{run_id}").set_value("accept_suggestion")
@@ -147,3 +147,38 @@ def test_reset_forgets_ai_drafts_and_suggestions_so_new_runs_dont_inherit_them(h
     app.button(key="reset_workspace").click().run()
     assert not app.exception
     assert not any(key in app.session_state for key in old)      # run #1 after a reset is a different invoice
+
+
+def test_the_trail_shows_who_did_what(held_run):
+    db, run_id = held_run
+    queue.resolve(db, run_id, "note", "Called Northwind about the bank letter")
+    app = open_app()
+    captions = [c.value for c in app.caption]
+    assert any("Processed by You" in c for c in captions)
+    assert any("You · Add note: Called Northwind about the bank letter" in c for c in captions)
+
+
+def _clerk_queue(path):
+    from pathlib import Path
+
+    from engine.config import Policy
+    from ui.tabs import queue as tab
+
+    class ClerkWorkspace(type(Path())):
+        role = "clerk"
+
+    tab.render(ClerkWorkspace(path), Policy())
+
+
+def test_a_clerk_can_only_add_a_note(held_run):
+    db, run_id = held_run
+    app = AppTest.from_function(_clerk_queue, args=(str(db),), default_timeout=60)
+    app.run()
+    assert not app.exception
+    assert app.radio(key=f"action-{run_id}").options == ["Add note"]
+    assert any("Only an Admin" in c.value for c in app.caption)
+    app.text_area(key=f"reason-{run_id}").input("Called Northwind about the bank letter")
+    submit(app, run_id)
+    assert not app.exception
+    assert len(queue.open_items(db)) == 1
+    assert [r["action"] for r in store.resolutions(db, run_id)] == ["note"]
