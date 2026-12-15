@@ -178,3 +178,12 @@ def test_an_admin_acts_only_on_their_own_company():
     invite = teams.invite(cy, "x@other.example", "clerk", now=NOW)
     with pytest.raises(teams.NotAllowed):
         teams.cancel_invite(asha, invite["id"])
+
+
+def test_a_guest_without_a_company_gets_the_demo_company():
+    """A guest made before companies existed (or while the database was being upgraded) still gets the demo."""
+    guest = account("", "guest")
+    person = teams.actor_for(guest)
+    with shared.connect() as c:
+        company = c.execute("SELECT name, uses_own_data FROM companies WHERE id = ?", (person.company_id,)).fetchone()
+    assert (company["name"], bool(company["uses_own_data"])) == ("Wide World Importers", False)

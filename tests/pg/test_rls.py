@@ -52,7 +52,8 @@ def test_demo_rows_are_visible_only_while_the_account_uses_the_demo_company(two_
     a, _ = two_accounts
     assert len(store.vendors(a)) == 13 and len(store.ledger(a)) > 0
     with db.connect(db.SHARED) as c:
-        c.execute("UPDATE accounts SET uses_own_data = true WHERE id = ?", (a.account_id,))
+        c.execute("UPDATE companies SET uses_own_data = true WHERE id = "
+                  "(SELECT company_id FROM members WHERE account_id = ?)", (a.account_id,))
     assert store.vendors(a) == [] and store.ledger(a) == []
 
 

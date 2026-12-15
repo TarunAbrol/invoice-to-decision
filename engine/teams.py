@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import db as database
 from . import shared
+from .config import BUYER
 
 ROLES = ("admin", "clerk")
 ROLE_LABELS = {"admin": "Admin", "clerk": "Clerk"}
@@ -90,7 +91,9 @@ def actor_for(account: dict) -> Actor:
     with shared.connect() as c:
         row = _membership(c, account["id"])
         if row is None:
-            start_company(c, account["id"])
+            # a guest always has the demo company to try (one made before companies existed has none yet)
+            demo = account.get("kind") == "guest"
+            start_company(c, account["id"], name=BUYER["name"] if demo else "", uses_own_data=not demo)
             row = _membership(c, account["id"])
     name = account.get("display_name") or account.get("email") or "Guest"
     return Actor(account["id"], row["company_id"], row["role"], name, account.get("kind") or "password")
