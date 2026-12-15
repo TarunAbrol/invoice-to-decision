@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from engine import kpis
+from engine import kpis, teams
 from engine.config import Policy
 
 from . import auth
@@ -11,12 +11,20 @@ from . import auth
 DEFAULT_PACE = 0.35      # seconds per stage in the live view, so a viewer can follow along
 
 
+def person() -> auth.SignedIn:
+    """Who is using the app, in their company."""
+    return auth.gate()
+
+
 def workspace():
-    """Where this person's data lives (a local SQLite file, or their Supabase account)."""
+    """Where this person's data lives (a local SQLite file, or their company in Supabase)."""
     return auth.gate().workspace
 
 
 def policy() -> Policy:
+    """The approval policy for this visit. Only an Admin may change it; a Clerk's invoices use the standard one."""
+    if teams.role_of(workspace()) != "admin":
+        return Policy()
     return st.session_state.get("policy") or Policy()
 
 
