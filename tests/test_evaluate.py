@@ -21,14 +21,14 @@ def test_score_fields_covers_the_15_fields():
     assert all(result.values())
 
 
-def test_amounts_count_as_right_within_one_rupee():
-    assert scores({"total": 73477815.02})["total"]          # printed total Rs 7,34,77,814.12
-    assert not scores({"total": 73477815.62})["total"]
+def test_amounts_count_as_right_within_five_cents():
+    assert scores({"total": 842467.50})["total"]            # printed total $842,467.46
+    assert not scores({"total": 842467.56})["total"]
     assert not scores({"subtotal": None})["subtotal"]
 
 
 def test_vendor_name_ignores_case_and_punctuation():
-    assert scores({"vendor_name": "LITWARE PVT. LTD."})["vendor_name"]
+    assert scores({"vendor_name": "LITWARE INC"})["vendor_name"]
     assert not scores({"vendor_name": "Litware"})["vendor_name"]
 
 
@@ -39,7 +39,7 @@ def test_po_number_is_compared_after_normalising_and_null_equals_null():
 
 
 def test_invoice_number_must_match_exactly():
-    assert not scores({"invoice_number": "LIT-2026-0203"})["invoice_number"]
+    assert not scores({"invoice_number": "LIT-2026-278"})["invoice_number"]
 
 
 def test_line_items_are_scored_by_count_and_flags_by_value():
@@ -58,14 +58,14 @@ def test_golden_fields_through_the_pipeline_give_14_of_14():
 
 
 @requires_tesseract
-def test_rules_reader_scores_11_of_14_with_no_false_approvals():
+def test_rules_reader_scores_12_of_14_with_no_false_approvals():
     ev = evaluate.evaluate(None)
     s = ev["summary"]
-    assert (s["correct_total"], s["false_approvals"]) == (11, 0)
+    assert (s["correct_total"], s["false_approvals"]) == (12, 0)
     assert {r["file"]: r["actual"] for r in ev["results"]} == \
         {file: r["expected_decision_rules_only"] for file, r in EXPECTED.items()}
     assert s["cost_per_invoice"] is None
-    assert shared.latest_eval("none")["correct_total"] == 11
+    assert shared.latest_eval("none")["correct_total"] == 12
 
 
 def test_ai_reader_evaluation_is_saved_with_time_tokens_and_cost(fake_model):
@@ -132,7 +132,7 @@ def test_ai_helpers_are_scored_as_extra_checks(fake_model):
 
 
 def test_a_draft_that_invents_an_amount_counts_as_made_but_not_passed(fake_model):
-    fake_model["assist"] = lambda request: (json.dumps({"subject": "Invoice", "body": "We will pay Rs 9,99,999."})
+    fake_model["assist"] = lambda request: (json.dumps({"subject": "Invoice", "body": "We will pay $9,999."})
                                             if request.schema_name == "vendor_email" else helper_answers(request))
     s = evaluate.evaluate("fake", assist=True)["summary"]
     assert (s["drafts_passed"], s["drafts_made"]) == (0, 4)

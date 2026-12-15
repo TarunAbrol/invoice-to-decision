@@ -74,9 +74,9 @@ def test_compare_needs_two_readers_and_at_most_three_ai_models(ids):
 
 
 def column(**fields):
-    base = {"vendor_gstin": "29ABCDE1234F1Z5", "invoice_number": "INV-1", "invoice_date": "2026-12-04",
-            "po_number": "PO-2026-0101", "subtotal": 1000.0, "tax_total": 180.0, "total": 1180.0,
-            "bank_account": "1234", "ifsc": "HDFC0001234"}
+    base = {"vendor_tax_id": "94-3187265", "invoice_number": "INV-1", "invoice_date": "2026-12-04",
+            "po_number": "PO-2026-0101", "subtotal": 1000.0, "tax_total": 150.0, "total": 1150.0,
+            "bank_account": "40012345678", "routing_number": "121000358"}
     return {"fields": {**base, **fields}}
 
 
@@ -85,7 +85,7 @@ def row(rows, label):
 
 
 def test_all_readers_agree():
-    rows = compare.field_rows([column(), column(total=1180.4), column(invoice_number="inv 1")])
+    rows = compare.field_rows([column(), column(total=1150.04), column(invoice_number="inv 1")])
     assert compare.agreement_line(rows) == "All models agree"
     assert not any(any(r["differs"]) for r in rows)
 
@@ -93,7 +93,7 @@ def test_all_readers_agree():
 def test_the_odd_one_out_is_highlighted_against_the_majority():
     rows = compare.field_rows([column(), column(), column(total=2500.0)])
     assert row(rows, "total")["differs"] == [False, False, True]
-    assert row(rows, "total")["values"] == [1180.0, 1180.0, 2500.0]
+    assert row(rows, "total")["values"] == [1150.0, 1150.0, 2500.0]
     assert compare.agreement_line(rows) == "Models disagree on: total"
 
 
@@ -113,7 +113,7 @@ def test_compare_table_escapes_invoice_text_and_marks_differences():
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "Model &lt;A&gt;" in html
     assert html.count('class="itd-cmp-diff"') == 2          # the odd invoice number and the odd total
-    assert "₹9,999" in html
+    assert "$9,999" in html
 
 
 def test_compare_mode_in_the_app_shows_one_column_per_reader(two_fakes, monkeypatch, tmp_path):

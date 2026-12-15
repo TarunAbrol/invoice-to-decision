@@ -1,14 +1,14 @@
-vendor_id,vendor_name,gstin,city,state_code,bank_account,ifsc,approved,phone_on_file,payment_terms_days,category
-V001,A Datum Corporation,29AAACA1037K1ZU,Bengaluru,29,8575824136,WGBK0356981,yes,+91 80 4755 0100,14,Novelty Goods
-V002,Contoso Pvt Ltd,29AAACC2074L1ZJ,Bengaluru,29,4587965215,WGBK0358698,yes,+91 80 6055 0100,7,Novelty Goods
-V003,Consolidated Messenger,29AAFCC3111M1ZO,Bengaluru,29,3254872158,WGBK0354269,yes,+91 80 1555 0100,30,Courier Services
-V004,Fabrikam Pvt Ltd,33AAACF4148N1ZK,Tiruppur,33,4125863879,WGBK0789568,yes,+91 421 355 0104,30,Clothing
-V005,Graphic Design Institute,32AAFCG5185E1ZS,Kochi,32,1025869354,WGBK0563215,yes,+91 484 655 0105,14,Novelty Goods
-V006,Humongous Insurance,27AAACH6222Q1ZA,Mumbai,27,2569874521,WGBK0325001,yes,+91 22 2355 0105,14,Insurance Services
-V007,Litware Pvt Ltd,29AAACL7259R1ZL,Bengaluru,29,3256896325,WGBK0358769,yes,+91 80 0955 0108,30,Packaging
-V008,Lucerne Publishing,07AAFCL8296S1ZD,New Delhi,07,3254123658,WGBK0654789,yes,+91 11 2355 0103,30,Novelty Goods
-V009,Nod Publishers,19AAFCN9333T1ZG,Kolkata,19,2021545878,WGBK0365985,yes,+91 33 5255 0100,7,Novelty Goods
-V010,Northwind Electric Cars,33AAFCN1370U1ZZ,Chennai,33,3258786987,WGBK0325447,yes,+91 44 0155 0105,30,Toy
-V011,Trey Research,36AAFCT1407V1ZR,Hyderabad,36,1254785321,WGBK0658968,yes,+91 40 0555 0103,7,Marketing Services
-V012,The Phone Company,06AAFCT1444W1ZN,Gurugram,06,7896236589,WGBK0214568,yes,+91 124 855 0105,30,Novelty Goods
-V013,Woodgrove Bank,27AAACW1481X1ZE,Mumbai,27,2147825698,WGBK0325698,yes,+91 22 1555 0103,7,Financial Services
+vendor_id,vendor_name,tax_id,city,state,bank_account,routing_number,approved,phone_on_file,payment_terms_days,category
+V001,A Datum Corporation,35-1856203,Zionsville,IN,8575824136,023569816,yes,(847) 555-0100,14,Novelty Goods
+V002,"Contoso, Ltd.",91-2074115,Greenbank,WA,4587965215,033586986,yes,(360) 555-0100,7,Novelty Goods
+V003,Consolidated Messenger,94-3111472,San Francisco,CA,3254872158,043542693,yes,(415) 555-0100,30,Courier Services
+V004,"Fabrikam, Inc.",61-4148305,Lakeview Heights,KY,4125863879,057895682,yes,(203) 555-0104,30,Clothing
+V005,Graphic Design Institute,43-5180926,Lanagan,MO,1025869354,065632154,yes,(406) 555-0105,14,Novelty Goods
+V006,Humongous Insurance,62-6222531,Lancing,TN,2569874521,073250010,yes,(423) 555-0105,14,Insurance Services
+V007,"Litware, Inc.",68-7259410,Mokelumne Hill,CA,3256896325,083587692,yes,(209) 555-0108,30,Packaging
+V008,Lucerne Publishing,62-8296174,Jonesborough,TN,3254123658,096547894,yes,(423) 555-0103,30,Novelty Goods
+V009,Nod Publishers,56-9333620,Elizabeth City,NC,2021545878,103659853,yes,(252) 555-0100,7,Novelty Goods
+V010,Northwind Electric Cars,22-1370845,Crandon Lakes,NJ,3258786987,113254471,yes,(201) 555-0105,30,Toy
+V011,Trey Research,46-1407258,Kadoka,SD,1254785321,126589683,yes,(605) 555-0103,7,Marketing Services
+V012,The Phone Company,41-1444763,Karlstad,MN,7896236589,012145681,yes,(218) 555-0105,30,Novelty Goods
+V013,Woodgrove Bank,94-1481036,San Francisco,CA,2147825698,023256983,yes,(415) 555-0103,7,Financial Services

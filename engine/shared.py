@@ -30,8 +30,7 @@ CREATE TABLE IF NOT EXISTS eval_runs (
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))), kind TEXT NOT NULL, auth_user_id TEXT UNIQUE,
   email TEXT, display_name TEXT, created_at TEXT, last_seen_at TEXT,
-  company_name TEXT NOT NULL DEFAULT 'Wide World Importers India Pvt Ltd',
-  company_gstin TEXT NOT NULL DEFAULT '29AAACW4127K1Z3', company_state TEXT NOT NULL DEFAULT '29',
+  company_name TEXT NOT NULL DEFAULT 'Wide World Importers',
   uses_own_data INTEGER NOT NULL DEFAULT 0, inbox_code TEXT UNIQUE);
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,

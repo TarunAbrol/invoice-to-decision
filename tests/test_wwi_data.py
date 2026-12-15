@@ -1,5 +1,5 @@
-"""The demo company built from Wide World Importers: valid Indian identifiers, consistent money and dates,
-and committed files that match what the builder produces."""
+"""The demo company built from Wide World Importers (US): valid EINs and routing numbers, consistent money and
+dates, and committed files that match what the builder produces."""
 from __future__ import annotations
 
 import csv
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from engine import config, gst, store
+from engine import config, store, taxid
 from engine.parse import norm_invoice_no, norm_po
 from tools import build_wwi_data as builder
 
@@ -28,27 +28,26 @@ VENDORS, POS, LINES, LEDGER = (rows(n) for n in ("vendors.csv", "purchase_orders
 
 def test_all_thirteen_wwi_suppliers_are_vendors():
     assert len(VENDORS) == 13
-    assert {"Litware Pvt Ltd", "Fabrikam Pvt Ltd", "Graphic Design Institute"} <= {v["vendor_name"] for v in VENDORS}
+    assert {"Litware, Inc.", "Fabrikam, Inc.", "Graphic Design Institute"} <= {v["vendor_name"] for v in VENDORS}
 
 
-def test_every_gstin_is_valid_and_matches_the_vendor_state():
-    for v in VENDORS:
-        assert gst.is_valid(v["gstin"]), v
-        assert v["gstin"][:2] == v["state_code"], v
+def test_every_vendor_has_its_own_valid_ein_and_a_us_state():
+    eins = [v["tax_id"] for v in VENDORS]
+    assert all(taxid.is_valid_ein(e) for e in eins) and len(set(eins)) == len(eins)
+    assert all(re.fullmatch(r"[A-Z]{2}", v["state"]) for v in VENDORS)
 
 
-def test_the_buyer_is_wide_world_importers_india_with_a_valid_gstin():
-    assert config.BUYER == builder.BUYER
-    assert gst.is_valid(config.BUYER["gstin"]) and config.BUYER["gstin"][:2] == config.BUYER["state_code"]
+def test_the_buyer_is_wide_world_importers():
+    assert config.BUYER == builder.BUYER == {"name": "Wide World Importers"}
 
 
-def test_every_vendor_has_its_own_phone_number_on_file():
+def test_every_vendor_has_its_own_us_phone_number_on_file():
     phones = [v["phone_on_file"] for v in VENDORS]
-    assert len(set(phones)) == len(phones) and all(p.startswith("+91 ") for p in phones)
+    assert len(set(phones)) == len(phones) and all(re.fullmatch(r"\(\d{3}\) 555-\d{4}", p) for p in phones)
 
 
-def test_ifsc_codes_have_the_indian_format():
-    assert all(re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", v["ifsc"]) for v in VENDORS)
+def test_routing_numbers_have_a_valid_check_digit():
+    assert all(taxid.is_valid_routing(v["routing_number"]) for v in VENDORS)
 
 
 def test_po_numbers_are_unique_and_already_in_normal_form():
@@ -67,14 +66,15 @@ def test_each_po_value_is_the_sum_of_its_lines():
         assert abs(by_po[p["po_number"]] - float(p["amount_ex_tax"])) < 0.01, p
 
 
-def test_ledger_money_is_18_percent_gst_and_adds_up():
+def test_ledger_money_is_15_percent_tax_and_adds_up():
     for row in LEDGER:
         subtotal, tax, total = float(row["subtotal"]), float(row["tax"]), float(row["total"])
-        assert abs(tax - round(subtotal * 0.18, 2)) < 0.01, row
+        assert abs(tax - round(subtotal * 0.15, 2)) < 0.01, row
         assert abs(subtotal + tax - total) < 0.01, row
 
 
 def test_invoice_numbers_are_unique_per_vendor_after_normalising():
+    assert all(re.fullmatch(r"[A-Z]{3}-20\d{2}-\d{4}", r["invoice_number"]) for r in LEDGER)
     seen = Counter((r["vendor_id"], norm_invoice_no(r["invoice_number"])) for r in LEDGER)
     assert max(seen.values()) == 1
 

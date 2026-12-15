@@ -29,3 +29,16 @@ def test_guest_cleanup_runs_at_most_once_an_hour(monkeypatch):
     assert pg_seed.delete_idle_guests(now=1000.0 + 3599) == 0          # too soon: nothing asked of the database
     assert pg_seed.delete_idle_guests(now=1000.0 + 3600) == 2
     assert calls == [7, 7]
+
+
+def test_the_demo_in_the_database_is_current_when_its_suppliers_match_the_bundled_ones():
+    bundled = pg_seed.demo_suppliers()
+    assert ("V007", "Litware, Inc.", "68-7259410") in bundled and len(bundled) == 13
+    assert pg_seed.demo_is_current(bundled)
+    assert pg_seed.demo_is_current(list(reversed(bundled)))
+
+
+def test_an_older_demo_in_the_database_is_out_of_date():
+    india = [("V007", "Litware Pvt Ltd", "29AAACL7259R1ZL")] + pg_seed.demo_suppliers()[1:]
+    assert not pg_seed.demo_is_current(india)
+    assert not pg_seed.demo_is_current([])

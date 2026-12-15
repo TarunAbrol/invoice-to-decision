@@ -1,7 +1,8 @@
 """Housekeeping for the Supabase database, run by the app's server (not as any account).
 
-ensure_demo_rows()   loads the demo company (Wide World Importers India) from the bundled CSVs the first time
-                     the app starts on a new database. An advisory lock makes sure two app instances starting
+ensure_demo_rows()   loads the demo company (Wide World Importers) from the bundled CSVs the first time the app
+                     starts on a new database, and replaces it when the bundled suppliers have changed (as when
+                     the India demo became the US one). An advisory lock makes sure two app instances starting
                      together load it once.
 delete_idle_guests() removes guest accounts unused for 7 days, with everything they made, at most once an
                      hour per app instance.
@@ -47,12 +48,27 @@ def demo_tables() -> list[tuple[str, list[str], list[tuple]]]:
     return out
 
 
+def demo_suppliers() -> list[tuple]:
+    """(vendor_id, vendor_name, tax_id) of every bundled demo supplier."""
+    table, columns, rows = demo_tables()[0]
+    return [(r[columns.index("vendor_id")], r[columns.index("vendor_name")], r[columns.index("tax_id")]) for r in rows]
+
+
+def demo_is_current(in_database: list[tuple]) -> bool:
+    """The database's demo suppliers are exactly the bundled ones (so its POs and ledger are too)."""
+    return bool(in_database) and sorted(in_database) == sorted(demo_suppliers())
+
+
 def ensure_demo_rows() -> bool:
-    """Load the demo company if the database doesn't have it yet. True when it was loaded now."""
+    """Load the demo company if the database doesn't have it, or has an older one. True when it was loaded now."""
     with database.connect(database.SHARED) as c:
         c.execute("SELECT pg_advisory_xact_lock(hashtext(?))", ("goodinvoice.demo_rows",))
-        if c.execute("SELECT COUNT(*) AS n FROM vendors WHERE tenant_id IS NULL").fetchone()["n"]:
+        have = [(r["vendor_id"], r["vendor_name"], r["tax_id"]) for r in
+                c.execute("SELECT vendor_id, vendor_name, tax_id FROM vendors WHERE tenant_id IS NULL").fetchall()]
+        if demo_is_current(have):
             return False
+        for table, _, _ in reversed(demo_tables()):   # an older demo: only the shared rows (tenant_id NULL) go
+            c.execute(f"DELETE FROM {table} WHERE tenant_id IS NULL")
         for table, columns, rows in demo_tables():
             # No account is set on this connection, so tenant_id defaults to NULL: the shared demo rows.
             c.executemany(f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})",

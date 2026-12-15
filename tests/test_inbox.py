@@ -15,7 +15,7 @@ from test_mailbox import FakeGmail, configured  # noqa: F401  (the fixture)
 PDF = b"%PDF-1.4 an invoice"
 
 
-def message(to: str, subject="Invoice LIT/2026/0300", pdfs=(("invoice.pdf", PDF),)) -> bytes:
+def message(to: str, subject="Invoice LIT-2026-0300", pdfs=(("invoice.pdf", PDF),)) -> bytes:
     m = EmailMessage()
     m["From"], m["To"], m["Delivered-To"], m["Subject"] = "Asha <asha@example.com>", to, to, subject
     m["Date"] = "Tue, 15 Dec 2026 10:40:00 +0530"
@@ -43,7 +43,7 @@ def test_an_email_is_kept_once(fresh_db):
     assert inbox.known_ids(fresh_db) == {"1001"}
     mine = [i for i in inbox.items(fresh_db) if not i["sample"]]
     assert [(i["file_name"], i["subject"], i["po_refs"], i["status"]) for i in mine] == [
-        ("invoice.pdf", "Invoice LIT/2026/0300", ["PO-2026-2061"], "New")]
+        ("invoice.pdf", "Invoice LIT-2026-0300", ["PO-2026-2061"], "New")]
     assert inbox.pdf(fresh_db, mine[0]["key"]) == PDF
 
 
@@ -117,7 +117,7 @@ def test_a_kept_pdf_can_be_found_by_its_hash_for_the_review_preview(fresh_db):
 
 def test_an_email_that_cannot_be_kept_does_not_stop_the_others(fresh_db, configured, monkeypatch, caplog):  # noqa: F811
     mine = f"ap-inbox+{inbox.code(fresh_db)}@example.com"
-    gmail = FakeGmail({1: ("1001", message(mine)), 2: ("1002", message(mine, subject="Invoice LIT/2026/0301"))})
+    gmail = FakeGmail({1: ("1001", message(mine)), 2: ("1002", message(mine, subject="Invoice LIT-2026-0301"))})
     real_keep = inbox.keep
 
     def keep(db, message_id, email):

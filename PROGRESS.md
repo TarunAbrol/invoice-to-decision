@@ -26,8 +26,28 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 
 | R2 | Round 2: WWI India data, storage layer, Supabase schema + RLS, company + CSV import, sign-in (email + demo guest), pages UI, blank new accounts | live on Supabase (project goodinvoice); CI green |
 | R3 | Round 3 (SPEC section 15): mixed PDFs read page by page, sample 14, email intake (per-account forwarding address on one Gmail, sample emails, PO from the email) | built on branch `v3`; rules reader 11/14, 0 false approvals |
+| R3b | AP mailbox forwards to the account's goodinvoice address (SPEC 15.9) | live |
+| R4a | US demo company (SPEC 16): Wide World Importers in San Francisco, dollars, 15% sales tax, EINs, routing numbers, US layouts | built on branch `v4` (not live); rules reader 12/14, 0 false approvals |
+| R4b | Company workspaces with Admin and Clerk roles (SPEC 17) | next |
 
-## Next (round 3b, 2026-12-15)
+## Next (round 4b, 2026-12-15)
+- Branch `v4`. Round 4a (US demo company) is done; next is SPEC 17: companies, members, invites, Admin and Clerk
+  roles (owner cut Approver to keep the build short), who did what, assigned reviewer.
+- Before release (owner's OK needed): apply `supabase/migrations/20261217000001_goodinvoice_us.sql` to the live
+  project; the demo rows reload by themselves at app start (`pg_seed.demo_is_current`). Ask whether to clear the
+  old India-era runs. Then merge `v4` to `main`.
+
+## Round 4a (2026-12-15)
+- SPEC 16. `engine/gst.py` replaced by `engine/taxid.py` (EIN shape and IRS prefix, OCR repair O/I/L/S/B/Z,
+  routing check digit). Data rebuilt by `tools/build_wwi_data.py`; all 14 samples regenerated on Letter paper
+  (`02_fabrikam_multiline_igst.pdf` became `02_fabrikam_multiline_services.pdf`).
+- Billed to us is matched on the company name (`parse.same_company`), so Settings asks only for a name and the
+  AP email. The GST type check is gone; a tax line's label no longer matters.
+- Sample 12 (phone photo) now reads correctly with Tesseract 5.4, so the rules reader approves it (12/14). If CI's
+  Tesseract misreads it, the decision is REVIEW, never an approval.
+- An old local workspace file with India columns is rebuilt on first use (`store._retire_india`).
+
+## Round 3b (2026-12-15)
 - Owner decision: vendors send to the company's AP mailbox, which forwards to the account's goodinvoice address
   (SPEC 15.9). Email accounts get a readable code from their sign-in address (asha); AP email in
   Settings; forwarding steps and Gmail's confirmation code in Process invoice → Email. Migration

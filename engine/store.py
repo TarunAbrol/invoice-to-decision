@@ -24,8 +24,8 @@ from .config import DATA
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS vendors (
-  vendor_id TEXT PRIMARY KEY, vendor_name TEXT, gstin TEXT, city TEXT, state_code TEXT,
-  bank_account TEXT, ifsc TEXT, approved TEXT, phone_on_file TEXT, payment_terms_days INTEGER, category TEXT);
+  vendor_id TEXT PRIMARY KEY, vendor_name TEXT, tax_id TEXT, city TEXT, state TEXT,
+  bank_account TEXT, routing_number TEXT, approved TEXT, phone_on_file TEXT, payment_terms_days INTEGER, category TEXT);
 CREATE TABLE IF NOT EXISTS purchase_orders (
   po_number TEXT PRIMARY KEY, vendor_id TEXT, po_date TEXT, description TEXT,
   amount_ex_tax REAL, status TEXT);
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS stages (
 CREATE TABLE IF NOT EXISTS resolutions (
   id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER, action TEXT, reason TEXT, amount REAL, created_at TEXT);
 CREATE TABLE IF NOT EXISTS accounts (
-  id INTEGER PRIMARY KEY CHECK (id = 1), company_name TEXT, company_gstin TEXT, company_state TEXT,
+  id INTEGER PRIMARY KEY CHECK (id = 1), company_name TEXT,
   uses_own_data INTEGER NOT NULL DEFAULT 0, inbox_code TEXT, ap_email TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS inbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT, message_id TEXT NOT NULL, part_no INTEGER NOT NULL, received_at TEXT,
@@ -116,12 +116,21 @@ def _upgrade(c) -> None:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
 
+def _retire_india(c) -> None:
+    """A file made before the US demo company has Indian supplier columns (GSTIN, IFSC): start it again."""
+    if "gstin" in {row["name"] for row in c.execute("PRAGMA table_info(vendors)")}:
+        for t in ("vendors", "purchase_orders", "po_lines", "ledger", "runs", "stages", "resolutions"):
+            c.execute(f"DROP TABLE IF EXISTS {t}")
+        c.execute("UPDATE accounts SET uses_own_data = 0")
+
+
 def ensure(db: Path):
     """Make a workspace ready to use. A Supabase account needs nothing: its tables come from the migrations and
     the demo company is loaded when the app starts (pg_seed)."""
     if database.is_postgres(db):
         return
     with conn(db) as c:
+        _retire_india(c)
         c.executescript(SCHEMA)
         _upgrade(c)
         empty = c.execute("SELECT COUNT(*) AS n FROM vendors").fetchone()["n"] == 0
@@ -134,8 +143,8 @@ def q(db, sql, args=()):
         return c.execute(sql, args).fetchall()
 
 
-VENDOR_COLUMNS = ("vendor_id, vendor_name, gstin, city, state_code, bank_account, ifsc, approved, phone_on_file, "
-                  "payment_terms_days, category")
+VENDOR_COLUMNS = ("vendor_id, vendor_name, tax_id, city, state, bank_account, routing_number, approved, "
+                  "phone_on_file, payment_terms_days, category")
 LEDGER_COLUMNS = "id, vendor_id, invoice_number, invoice_date, po_number, subtotal, tax, total, status, note, source_run"
 
 

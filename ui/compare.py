@@ -16,14 +16,14 @@ from engine.config import Policy
 from engine.reader import UnreadableDocument
 
 from . import picker
-from .components import card_title, decision_chip, empty_state, esc, inr
+from .components import card_title, decision_chip, empty_state, esc, usd
 from .theme import icon
 
 
 def _cell(key: str, value) -> str:
     if value is None:
         return "—"
-    return inr(value) if key in compare.AMOUNT_FIELDS else str(value)
+    return usd(value) if key in compare.AMOUNT_FIELDS else str(value)
 
 
 def fields_table_html(columns: list[dict], rows: list[dict]) -> str:

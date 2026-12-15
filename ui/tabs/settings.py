@@ -26,17 +26,16 @@ def _company(db) -> None:
     current = company_data.company(db)
     with st.container(key="card-settings-company"):
         card_title("Your company")
-        st.caption("Invoices must be billed to this GSTIN to pass the “Billed to us” check.")
+        st.caption("Invoices must be billed to this name to pass the “Billed to us” check.")
         with st.form("company_form", border=False):
             name = st.text_input("Company name", value=current["name"], key="company_name")
-            gstin = st.text_input("GSTIN", value=current["gstin"], key="company_gstin", max_chars=15)
             ap_email = st.text_input("AP email", value=current["ap_email"], key="company_ap_email",
                                      placeholder="ap@yourcompany.com",
                                      help="Where vendors send invoices. Process invoice → Email shows how to "
                                           "forward them to the app.")
             if st.form_submit_button("Save", key="company_save", type="primary"):
                 try:
-                    company_data.set_company(db, name, gstin, ap_email)
+                    company_data.set_company(db, name, ap_email)
                 except ValueError as error:
                     st.error(str(error))
                 else:
@@ -57,7 +56,7 @@ def _data(db) -> None:
     with st.container(key="card-settings-data"):
         card_title("Your data")
         st.caption("Checks use your own suppliers and purchase orders." if own else
-                   "Checks use the demo company's suppliers and purchase orders (Wide World Importers India).")
+                   "Checks use the demo company's suppliers and purchase orders (Wide World Importers).")
         left, right = st.columns(2)
         left.download_button("vendors.csv template", company_data.VENDORS_TEMPLATE, "vendors.csv", "text/csv",
                              icon=":material/download:", width="stretch")
@@ -99,7 +98,7 @@ def _policy() -> None:
         card_title("Approval policy")
         left, mid, right = st.columns(3)
         pct = left.slider("Over-billing tolerance (%)", 0.0, 5.0, step=0.5, key=_kept("tolerance_pct", base.tolerance_pct))
-        cap = mid.number_input("Tolerance cap (₹)", 0, 50000, step=500, key=_kept("tolerance_abs", int(base.tolerance_abs)))
+        cap = mid.number_input("Tolerance cap ($)", 0, 1000, step=5, key=_kept("tolerance_abs", int(base.tolerance_abs)))
         age = right.number_input("Max invoice age (days)", 30, 365, step=15,
                                  key=_kept("max_age", base.max_invoice_age_days))
         st.session_state["policy"] = Policy(tolerance_pct=pct, tolerance_abs=float(cap), max_invoice_age_days=int(age))

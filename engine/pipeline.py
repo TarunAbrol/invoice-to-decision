@@ -21,7 +21,7 @@ PRIORITY = {"HOLD": 4, "REJECT": 3, "REVIEW": 2, "APPROVE": 1}
 
 # Read confidence starts at 1.0 and is multiplied by each factor that applies (the How it works tab shows these).
 OCR_FACTOR = 0.9              # read by OCR or from a page image, not an exact text layer
-GSTIN_REPAIRED_FACTOR = 0.95  # the GSTIN only passed its checksum after fixing likely OCR misreads
+EIN_REPAIRED_FACTOR = 0.95    # the EIN was only valid after fixing likely OCR misreads
 PO_INFERRED_FACTOR = 0.9      # no PO printed: inferred from amount and items, or taken from the email
 DISAGREE_FACTOR = 0.6         # the AI and rules readers disagree (and a person must look)
 UNCONFIRMED_FACTOR = 0.9      # the rules reader could not confirm a field the AI read
@@ -29,7 +29,7 @@ MIN_CONFIDENCE = 0.7          # below this, an APPROVE goes to a person instead
 HIGH_CONFIDENCE, MEDIUM_CONFIDENCE = 0.9, 0.75
 CONFIDENCE_FACTORS = [
     ("Read by OCR or from a page image, not a text layer", OCR_FACTOR),
-    ("Vendor GSTIN valid only after fixing OCR misreads", GSTIN_REPAIRED_FACTOR),
+    ("Vendor EIN valid only after fixing OCR misreads", EIN_REPAIRED_FACTOR),
     ("No PO printed: PO inferred, or taken from the email", PO_INFERRED_FACTOR),
     ("AI and rules readers disagree (also sent for review)", DISAGREE_FACTOR),
     ("Rules reader could not confirm a field the AI read", UNCONFIRMED_FACTOR),
@@ -150,7 +150,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
             check, read_box["consensus_factor"] = consensus_check(cross)
             if check:
                 checks.append(check)
-        n_found = sum(1 for k in ("invoice_number", "invoice_date", "po_number", "subtotal", "total", "vendor_gstin",
+        n_found = sum(1 for k in ("invoice_number", "invoice_date", "po_number", "subtotal", "total", "vendor_tax_id",
                                   "bank_account") if fields.get(k))
         single = " (single reader: the rules reader had no text to cross-check)" if cross and cross.skipped else ""
         return (f"Reader: {meta['reader']}{single}. Found {n_found}/7 key fields and {len(fields.get('line_items') or [])} line item(s).",
@@ -161,7 +161,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
     # If the two readers disagree, an arithmetic failure may be our misread, not the vendor's error:
     # pass "uncertain" so validation flags it for review instead of rejecting the vendor's invoice.
     trust = rd.method if not (cross and cross.disagreements) else "uncertain"
-    stage(2, lambda: ("Arithmetic, GST, GSTIN and dates.", rules.validate(fields, trust, policy, today, company), {}))
+    stage(2, lambda: ("Arithmetic, sales tax, EIN and dates.", rules.validate(fields, trust, policy, today, company), {}))
 
     # 4. vendor
     vendors = store.vendors(db)
@@ -204,8 +204,8 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
         conf = 1.0
         if rd.method != "text-layer":  # OCR or image-only reads are less certain than a text layer
             conf *= OCR_FACTOR
-        if fields.get("vendor_gstin_repaired"):
-            conf *= GSTIN_REPAIRED_FACTOR
+        if fields.get("vendor_tax_id_repaired"):
+            conf *= EIN_REPAIRED_FACTOR
         if (po_box.get("info") or {}).get("method") in ("inferred", "email"):  # the invoice prints no PO
             conf *= PO_INFERRED_FACTOR
         conf *= read_box["consensus_factor"]  # DISAGREE_FACTOR or UNCONFIRMED_FACTOR when the readers differ
@@ -238,7 +238,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
 
 
 def _explain(decision, f, v, po, po_info, acts, company_name):
-    rs = rules.rs
+    usd = rules.usd
     inv = f.get("invoice_number") or "this invoice"
     vend = v["vendor_name"] if v else (f.get("vendor_name") or "the vendor")
     if decision == "APPROVE":
@@ -251,10 +251,10 @@ def _explain(decision, f, v, po, po_info, acts, company_name):
         elif po_info.get("method") == "email":
             extra.append(f"PO {po['po_number']} was taken from the email, not printed")
         if po_info.get("billed_after") is not None and po_info["billed_after"] < po_info["po_value"] - po_info["tolerance"]:
-            extra.append(f"{rs(po_info['po_value'] - po_info['billed_after'])} still open on the PO")
+            extra.append(f"{usd(po_info['po_value'] - po_info['billed_after'])} still open on the PO")
         head = f"{inv} from {vend} matches {po['po_number'] if po else 'its PO'}; all checks passed" + (
             f" ({'; '.join(extra)})" if extra else "") + "."
-        nxt = f"Posted to the AP ledger. Schedule {rs(f.get('total'))} for payment on {due or 'the due date'} to the " \
+        nxt = f"Posted to the AP ledger. Schedule {usd(f.get('total'))} for payment on {due or 'the due date'} to the " \
               f"account on file ending {v['bank_account'][-4:] if v else '????'}."
         return head, nxt, None
 
@@ -263,7 +263,7 @@ def _explain(decision, f, v, po, po_info, acts, company_name):
         phone = v.get("phone_on_file") if v else None
         nxt = (f"Do not pay. Call {vend} on the number in the vendor master ({phone or 'on file'}), not any number on the "
                "invoice, to confirm the bank change. Escalate to the finance controller. Any bank change must come "
-               "through the vendor-update process with a cancelled cheque or bank letter.")
+               "through the vendor-update process with a voided check or bank letter.")
         return head, nxt, None
 
     if decision == "REJECT":
@@ -291,8 +291,8 @@ def _explain(decision, f, v, po, po_info, acts, company_name):
     over = next((c for c in main if c["id"] == "amount" and "over_by" in c["data"]), None)
     if over:
         d = over["data"]
-        nxt = (f"Options for the AP lead: (a) approve {rs(d['remaining'])} now (what's left on {po['po_number']}) and "
-               f"hold {rs(d['over_by'])}; (b) ask procurement to amend the PO by {rs(d['over_by'])}; or (c) reject and ask "
+        nxt = (f"Options for the AP lead: (a) approve {usd(d['remaining'])} now (what's left on {po['po_number']}) and "
+               f"hold {usd(d['over_by'])}; (b) ask procurement to amend the PO by {usd(d['over_by'])}; or (c) reject and ask "
                "the vendor to re-bill within the PO.")
     elif any(c["id"] == "po" for c in main):
         nxt = "Pick the right PO from the candidates shown, or ask the vendor which PO this bills against."

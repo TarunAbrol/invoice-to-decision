@@ -38,8 +38,8 @@ def po_review(tmp_path, monkeypatch, fake_model):
         if request.schema_name == "po_suggestion":
             return json.dumps({"po_number": "PO-2026-0030", "reason": "Same USB flash drives; amount equals "
                                                                       "the PO balance."})
-        return json.dumps({"subject": "Which PO is TPC/2026/0001 for?",
-                           "body": fake_model.get("draft_body", "Please tell us the PO for TPC/2026/0001.")})
+        return json.dumps({"subject": "Which PO is TPC-2026-0001 for?",
+                           "body": fake_model.get("draft_body", "Please tell us the PO for TPC-2026-0001.")})
     fake_model["assist"] = answer
     return db, r["run_id"], fake_model
 
@@ -117,11 +117,11 @@ def test_a_checked_ai_draft_is_labelled_and_a_bad_one_is_discarded(po_review):
     app = open_app("fake")
     click(app, f"qdraft-{run_id}")
     assert any(assist.AI_DRAFT_LABEL in m.value for m in app.markdown)
-    assert any("Please tell us the PO for TPC/2026/0001." in c.value for c in app.code)
-    fake["draft_body"] = "We have approved Rs 5,00,000."
+    assert any("Please tell us the PO for TPC-2026-0001." in c.value for c in app.code)
+    fake["draft_body"] = "We have approved $5,000."
     click(app, f"qdraft-{run_id}")
     assert any(assist.DISCARDED_NOTE in i.value for i in app.info)
-    assert any("Which purchase order does TPC/2026/0001" in c.value for c in app.code)   # the template stays
+    assert any("Which purchase order does TPC-2026-0001" in c.value for c in app.code)   # the template stays
 
 
 def test_without_an_ai_reader_only_the_template_is_offered(po_review):
@@ -133,7 +133,7 @@ def test_without_an_ai_reader_only_the_template_is_offered(po_review):
     app.text_area(key=f"reason-{run_id}").input("Vendor must confirm the PO")
     submit(app, run_id)
     assert queue.open_items(db) == []
-    assert any("Which purchase order does TPC/2026/0001" in c.value for c in app.code)   # the email to send
+    assert any("Which purchase order does TPC-2026-0001" in c.value for c in app.code)   # the email to send
 
 
 def test_reset_forgets_ai_drafts_and_suggestions_so_new_runs_dont_inherit_them(held_run):

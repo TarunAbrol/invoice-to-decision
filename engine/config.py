@@ -11,13 +11,9 @@ INVOICES = ROOT / "invoices"
 # Database for command-line runs (run_all.py). The app gives each visitor their own (engine/workspace.py).
 DB_PATH = Path(os.environ.get("INVOICE_DB", DATA / "runs.db"))
 
-# The demo company receiving the invoices (the "buyer"). Invoices must be addressed to its GSTIN. An account can
-# set its own company instead (engine/company_data.py); every check then uses that one.
-BUYER = {
-    "name": "Wide World Importers India Pvt Ltd",
-    "gstin": "29AAACW4127K1Z3",
-    "state_code": "29",  # Karnataka
-}
+# The demo company receiving the invoices (the "buyer"). Invoices must be billed to its name. An account can set
+# its own company instead (engine/company_data.py); every check then uses that one.
+BUYER = {"name": "Wide World Importers"}
 
 
 def sign_off(company_name: str = BUYER["name"]) -> str:
@@ -25,16 +21,17 @@ def sign_off(company_name: str = BUYER["name"]) -> str:
     return f"Thanks,\nAccounts Payable, {company_name}"
 
 
-GST_RATE = 0.18
+# Sales tax on supplier invoices: Wide World Importers' suppliers charge 15% (WWI's own rate).
+TAX_RATE = 0.15
 
 
 @dataclass
 class Policy:
     # Over-billing tolerance on a PO: the lower of these two.
     tolerance_pct: float = 1.0        # percent of PO value
-    tolerance_abs: float = 1000.0     # rupees
-    # Rounding slack for arithmetic checks (paise rounding, per-line rounding).
-    rounding_slack: float = 1.0
+    tolerance_abs: float = 10.0       # dollars
+    # Rounding slack for arithmetic checks (cents rounding, per-line rounding).
+    rounding_slack: float = 0.05
     # Invoices older than this are sent for review.
     max_invoice_age_days: int = 180
     # PO inference (when the invoice has no PO number).

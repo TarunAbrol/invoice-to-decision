@@ -17,9 +17,9 @@ The owner will run you on their laptop. When you finish, the app must be live on
 | REJECT | Send it back to the vendor. The app drafts the email. |
 | HOLD | Do not pay: a fraud signal, such as changed bank details. |
 
-The demo buyer is Wide World Importers India Pvt Ltd (GSTIN `29AAACW4127K1Z3`, Bengaluru), built from Microsoft's
-Wide World Importers sample data adapted for India (round 2, section 14). An account can set its own company
-instead. All amounts are in rupees; GST is 18%.
+The demo buyer is Wide World Importers (San Francisco), built from Microsoft's Wide World Importers sample data
+(section 16; rounds 2 to 3b used an India adaptation, described in sections 14 and 15). An account can set its own
+company instead. All amounts are in US dollars; sales tax is 15%.
 
 **Files**
 
@@ -29,7 +29,7 @@ instead. All amounts are in rupees; GST is 18%.
 | `engine/config.py` | Buyer details and policy thresholds (`Policy` dataclass) |
 | `engine/reader.py` | Stage 1: PDF text layer (pdfplumber); scanned pages rendered (pypdfium2) and read with Tesseract OCR |
 | `engine/extract.py` | Stage 2: rules reader (regex), AI reader (currently Claude only), cross-check, tax-inclusive back-calculation |
-| `engine/gst.py` | GSTIN checksum and OCR repair |
+| `engine/taxid.py` | EIN check and OCR repair; bank routing-number check digit |
 | `engine/rules.py` | Stages 3–6: validation, vendor and bank, duplicates, PO match and inference |
 | `engine/pipeline.py` | Runs the 7 stages, decision priority, confidence, explanations, vendor emails |
 | `engine/store.py` | SQLite storage: vendors, POs, ledger, runs, stages |
@@ -650,7 +650,7 @@ stay as they are, except where this section says so.
 
 **Readers.** The rules reader knows US labels (Invoice #, Invoice No., PO #, Bill To, Subtotal, Sales Tax, Total,
 Amount Due, Balance Due, Routing, Account, EIN / Tax ID). The AI reader's fields become `vendor_tax_id`,
-`bill_to_name` and `routing_number`; its prompt describes a US invoice with month-first dates.
+`bill_to` and `routing_number`; its prompt describes a US invoice with month-first dates.
 
 **Samples.** The 14 samples keep their scenarios, POs and expected decisions, rebuilt on the US data and US
 layouts. Sample 02 (was "IGST") is a multi-line services invoice whose PO is printed as PO/2026/2060.
@@ -675,12 +675,11 @@ app records who did what.
 - **Company.** Holds the data (suppliers, POs, ledger, runs, the review queue), the company name, the AP email,
   the goodinvoice address (named after the company: `<mailbox>+acme@gmail.com`) and whether it uses the demo
   company. Each login belongs to exactly one company.
-- **Roles** (owner's choice: Admin, Approver, Clerk):
+- **Roles** (owner's choice, 2026-12-15: two roles, Admin and Clerk, to keep the build short):
   | Role | Can |
   | --- | --- |
   | Clerk | Process invoices (upload, email, samples), see everything, add notes |
-  | Approver | Everything a Clerk can, plus clear the review queue: approve, approve partial, reject, keep on hold, release, mark email sent |
-  | Admin | Everything an Approver can, plus Settings: company, AP email, suppliers and POs, policy, members and invites |
+  | Admin | Everything a Clerk can, plus clear the review queue (approve, approve partial, reject, keep on hold, release, mark email sent) and Settings: company, AP email, suppliers and POs, policy, members and invites |
 - **Joining.** A new email that nobody invited becomes the Admin of a new, empty company. An Admin invites a
   teammate by email with a role; the teammate signs up (or signs in) with that address and joins the company.
   Sign-up already requires a confirmed email, so nobody can take someone else's invite. Invites expire after 7
@@ -688,7 +687,7 @@ app records who did what.
 - **Members.** Admins change roles and remove members. A company always keeps at least one Admin.
 - **Who did what.** Every run, queue action and settings change records the member who did it, and the run's
   audit trail shows names.
-- **Assigned reviewer.** A queue item can be assigned to an Approver or Admin; the queue can show "Assigned to me".
+- **Assigned reviewer.** A queue item can be assigned to an Admin; the queue can show "Assigned to me".
 - **Guests.** "Try the demo" stays a one-person company on the demo data, as Admin, with no invites.
 - **Existing accounts** become one-person companies (as Admin) with the same data.
 - The database checks membership and role too (row-level security), not just the app.

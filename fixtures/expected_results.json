@@ -1,5 +1,5 @@
 {
-  "_about": "Expected behaviour of the decision engine on the 14 samples, processed in order 01 to 14 on a fresh workspace with today pinned to 2026-12-12. expected_decision applies whenever the invoice can be read correctly (text layer, Tesseract OCR or an AI reader). expected_decision_if_scans_unreadable applies when there is no AI reader and no Tesseract, so the two scans (05, 06) cannot be read and go to REVIEW, and only the typed cover letter of 14 is read (its invoice page is a scan), so the vendor check finds no GSTIN and holds it. example_headline is from the current app: match the meaning, not the exact words. flagged_checks lists every check that set an action or was info/warn; optional_check_ids may or may not appear (sample 06's GSTIN needs repair only if a reader misreads 0 as O, which lowers confidence to 0.77). expected_decision_rules_only is what the rules reader plus Tesseract OCR actually gives (no AI): it is right on all 10 core samples but sends 3 of the 4 unseen ones to REVIEW (11/14 overall, 0 false approvals). A good AI reader should reach 14/14.",
+  "_about": "Expected behaviour of the decision engine on the 14 samples, processed in order 01 to 14 on a fresh workspace with today pinned to 2026-12-12. Amounts in US dollars. expected_decision applies whenever the invoice can be read correctly (text layer, Tesseract OCR or an AI reader). expected_decision_if_scans_unreadable applies when there is no AI reader and no Tesseract, so the scans (05, 06, 12) cannot be read and go to REVIEW, and only the typed cover letter of 14 is read (its invoice page is a scan): it has no invoice number or total, so REVIEW. example_headline is from the current app: match the meaning, not the exact words. flagged_checks lists every check that set an action or was info/warn; optional_check_ids may or may not appear (an EIN needs repair only if a reader misreads a digit as a letter, such as 0 as O, which lowers confidence by x0.95). expected_decision_rules_only is what the rules reader plus Tesseract OCR actually gives (no AI): it is right on all 10 core samples and on the phone photo, but sends 2 of the 4 unseen ones (10, 11) to REVIEW (12/14 overall, 0 false approvals). A good AI reader should reach 14/14.",
   "scenario_today": "2026-12-12",
   "results": [
     {
@@ -9,8 +9,8 @@
       "po_method": "explicit",
       "confidence_approx": 1.0,
       "flagged_checks": [],
-      "example_headline": "LIT/2026/0203 from Litware Pvt Ltd matches PO-2026-2061; all checks passed.",
-      "notes": "Clean text PDF, PO printed, exact amount match (three lines, Rs 6,22,69,334 before GST).",
+      "example_headline": "LIT-2026-0278 from Litware, Inc. matches PO-2026-2061; all checks passed.",
+      "notes": "Clean text PDF, PO printed, exact amount match (three lines, $732,580.40 before sales tax).",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -21,14 +21,14 @@
       "expected_decision_rules_only": "APPROVE"
     },
     {
-      "file": "02_fabrikam_multiline_igst.pdf",
+      "file": "02_fabrikam_multiline_services.pdf",
       "expected_decision": "APPROVE",
       "po_matched": "PO-2026-2060",
       "po_method": "explicit",
       "confidence_approx": 1.0,
       "flagged_checks": [],
-      "example_headline": "FAB/2026/0211 from Fabrikam Pvt Ltd matches PO-2026-2060; all checks passed.",
-      "notes": "Six lines, IGST (vendor in Tamil Nadu, buyer in Karnataka), PO printed as 'PO/2026/2060' and must normalise to PO-2026-2060.",
+      "example_headline": "FAB-2026-0287 from Fabrikam, Inc. matches PO-2026-2060; all checks passed.",
+      "notes": "Six lines on a services-style layout ('Invoice #', 'Customer PO', 'Grand Total', no due date). PO printed as 'PO/2026/2060' and must normalise to PO-2026-2060.",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -45,8 +45,8 @@
       "po_method": "explicit",
       "confidence_approx": 1.0,
       "flagged_checks": [],
-      "example_headline": "NEC/2026/0002 from Northwind Electric Cars matches PO-2026-0015; all checks passed (Rs 1,31,750 still open on the PO).",
-      "notes": "Part-bill: PO-2026-0015 (Rs 11,32,625) already has Rs 7,37,375 billed in the seed ledger (NEC/2026/0001); this Rs 2,63,500 for 20 coupes leaves Rs 1,31,750 open.",
+      "example_headline": "NEC-2026-0002 from Northwind Electric Cars matches PO-2026-0015; all checks passed ($1,550.00 still open on the PO).",
+      "notes": "Part-bill: PO-2026-0015 ($13,325) already has $8,675 billed in the seed ledger (NEC-2026-0001); this $3,100 for 20 coupes leaves $1,550 open.",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -69,8 +69,8 @@
           "action": "REVIEW"
         }
       ],
-      "example_headline": "Needs review: NEC/2026/0003 from Northwind Electric Cars. This invoice (Rs 4,21,600) takes PO-2026-0015 to Rs 14,22,475 against a PO value of Rs 11,32,625: over by Rs 2,89,850 (tolerance Rs 1,000).",
-      "notes": "Second part-bill on PO-2026-0015 (32 coupes, only 30 were left). After 03 is approved it takes the PO to Rs 14,22,475: over by Rs 2,89,850. Run alone (without 03) it is over by Rs 26,350. Either way REVIEW, with options (a)/(b)/(c).",
+      "example_headline": "Needs review: NEC-2026-0003 from Northwind Electric Cars. This invoice ($4,960.00) takes PO-2026-0015 to $16,735.00 against a PO value of $13,325.00: over by $3,410.00 (tolerance $10.00).",
+      "notes": "Second part-bill on PO-2026-0015 (32 coupes, only 30 were left). After 03 is approved it takes the PO to $16,735: over by $3,410. Run alone (without 03) it is over by $310. Either way REVIEW, with options (a)/(b)/(c).",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -98,8 +98,8 @@
           "action": "REVIEW"
         }
       ],
-      "example_headline": "Duplicate: LIT-2026-179 from Litware Pvt Ltd was already processed.",
-      "notes": "Scanned image only. Invoice number printed as 'LIT-2026-179' equals ledger 'LIT/2026/0179' (already paid) after normalisation. Its PO-2026-2013 is also Closed (secondary REVIEW flag). Without a reader for scans the decision is REVIEW (unreadable).",
+      "example_headline": "Duplicate: LIT-2026-254 from Litware, Inc. was already processed.",
+      "notes": "Scanned image only. Invoice number printed as 'LIT-2026-254' equals ledger 'LIT-2026-0254' (already paid) after normalisation. Its PO-2026-2013 is also Closed (secondary REVIEW flag). Without a reader for scans the decision is REVIEW (unreadable).",
       "optional_check_ids": [],
       "confidence_range": [
         0.9,
@@ -122,10 +122,10 @@
           "action": null
         }
       ],
-      "example_headline": "GRD/2026/0087 from Graphic Design Institute matches PO-2026-0022; all checks passed (PO PO-2026-0022 was inferred, not printed).",
-      "notes": "Scanned image only, no PO printed. Vendor has two open POs; PO-2026-0022 must be inferred (score about 1.00 vs 0.54 for PO-2026-0013). Confidence about 0.77-0.81 (image read x inferred PO, x0.95 more if the GSTIN needed an O->0 repair), still above the 0.70 floor. Without a reader for scans: REVIEW (unreadable).",
+      "example_headline": "GRD-2026-0087 from Graphic Design Institute matches PO-2026-0022; all checks passed (PO PO-2026-0022 was inferred, not printed).",
+      "notes": "Scanned image only, no PO printed. Vendor has two open POs; PO-2026-0022 must be inferred (score about 1.00 vs 0.54 for PO-2026-0013). Confidence about 0.77-0.81 (image read x inferred PO, x0.95 more if the EIN needed a letter-to-digit repair), still above the 0.70 floor. Without a reader for scans: REVIEW (unreadable).",
       "optional_check_ids": [
-        "gstin"
+        "ein"
       ],
       "confidence_range": [
         0.77,
@@ -148,8 +148,8 @@
           "action": "HOLD"
         }
       ],
-      "example_headline": "Payment blocked: NEC/2026/0004 from Northwind Electric Cars fails a fraud check.",
-      "notes": "Bank account and IFSC differ from the vendor master and the invoice announces 'new bank account details'. HOLD outranks everything.",
+      "example_headline": "Payment blocked: NEC-2026-0004 from Northwind Electric Cars fails a fraud check.",
+      "notes": "Bank account and routing number differ from the vendor master and the invoice announces 'new bank account details'. HOLD outranks everything.",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -172,8 +172,8 @@
           "action": "REJECT"
         }
       ],
-      "example_headline": "Sent back: FAB/2026/0216 from Fabrikam Pvt Ltd has errors the vendor must fix.",
-      "notes": "GST shown Rs 19,809.20 but 18% of Rs 98,940 is Rs 17,809.20. Clean text PDF, so the vendor's arithmetic is wrong: REJECT with a correction email.",
+      "example_headline": "Sent back: FAB-2026-0292 from Fabrikam, Inc. has errors the vendor must fix.",
+      "notes": "Sales tax shown $199.60 but 15% of $1,164 is $174.60. Clean text PDF, so the vendor's arithmetic is wrong: REJECT with a correction email.",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -196,8 +196,8 @@
           "action": null
         }
       ],
-      "example_headline": "ADC/2026/0004 from A Datum Corporation matches PO-2026-1822; all checks passed.",
-      "notes": "Single tax-inclusive total of Rs 2,00,098.50. Back-calculate taxable value Rs 1,69,575 and GST Rs 30,523.50; that matches PO-2026-1822 (Rs 1,69,575).",
+      "example_headline": "ADC-2026-0004 from A Datum Corporation matches PO-2026-1822; all checks passed.",
+      "notes": "Single tax-included total of $2,294.25. Back-calculate $1,995 before tax and $299.25 sales tax; that matches PO-2026-1822 ($1,995).",
       "optional_check_ids": [],
       "confidence_range": [
         1.0,
@@ -222,8 +222,8 @@
       ],
       "flagged_checks": [],
       "optional_check_ids": [],
-      "example_headline": "CON/DN/2026-27/0001 from Contoso Pvt Ltd matches PO-2026-0001; all checks passed.",
-      "notes": "Unseen layout. Labels the rules reader doesn't know ('Document No.', 'Central Tax', 'Net Payable'), so it misses the invoice number, subtotal, tax and total. An AI reader reads it correctly: APPROVE against PO-2026-0001."
+      "example_headline": "CON-DN-2026-0001 from Contoso, Ltd. matches PO-2026-0001; all checks passed.",
+      "notes": "Unseen layout. Labels the rules reader doesn't know ('Document No.', 'Doc. Date', 'Value of goods', 'State levy', 'Net Payable'), so it misses the invoice number, date, subtotal, tax and total. An AI reader reads it correctly: APPROVE against PO-2026-0001."
     },
     {
       "file": "11_phone_company_bundled_implied_po.pdf",
@@ -246,14 +246,14 @@
         }
       ],
       "optional_check_ids": [],
-      "example_headline": "TPC/2026/0001 from The Phone Company matches PO-2026-0030; all checks passed (PO PO-2026-0030 was inferred, not printed).",
-      "notes": "One bundled lump-sum line and no PO number: the invoice only says 'against your purchase order dated 02-12-2026'. With a good reader the PO field is null, the line matches PO-2026-0030 (the vendor's only open PO) on amount and items, so the PO is inferred: APPROVE at confidence about 0.90. The rules reader's PO pattern grabs the word 'dated' as a PO number, so it says 'no such PO': REVIEW. A good example of why fixed patterns break on wording they weren't written for."
+      "example_headline": "TPC-2026-0001 from The Phone Company matches PO-2026-0030; all checks passed (PO PO-2026-0030 was inferred, not printed).",
+      "notes": "One bundled lump-sum line and no PO number: the invoice only says 'against your purchase order dated 12/02/2026'. With a good reader the PO field is null, the line matches PO-2026-0030 (the vendor's only open PO) on amount and items, so the PO is inferred: APPROVE at confidence about 0.90. The rules reader's PO pattern grabs the word 'dated' as a PO number, so it says 'no such PO': REVIEW. A good example of why fixed patterns break on wording they weren't written for."
     },
     {
       "file": "12_graphic_design_phone_photo.pdf",
       "set": "unseen",
       "expected_decision": "APPROVE",
-      "expected_decision_rules_only": "REVIEW",
+      "expected_decision_rules_only": "APPROVE",
       "expected_decision_if_scans_unreadable": "REVIEW",
       "po_matched": "PO-2026-0013",
       "po_method": "explicit",
@@ -264,10 +264,10 @@
       ],
       "flagged_checks": [],
       "optional_check_ids": [
-        "gstin"
+        "ein"
       ],
-      "example_headline": "GRD/2026/0088 from Graphic Design Institute matches PO-2026-0013; all checks passed.",
-      "notes": "Phone photo of a printed invoice (tilted, shadowed, JPEG). PO printed. An AI vision reader should read it: APPROVE against PO-2026-0013 at confidence about 0.90. OCR quality on this photo varies."
+      "example_headline": "GRD-2026-0088 from Graphic Design Institute matches PO-2026-0013; all checks passed.",
+      "notes": "Phone photo of a printed invoice (tilted, shadowed, JPEG). PO printed. Tesseract reads it, and so should an AI vision reader: APPROVE against PO-2026-0013 at confidence about 0.90. OCR quality on photos varies; a misread figure sends it to REVIEW, never to an approval."
     },
     {
       "file": "13_adatum_missing_number.pdf",
@@ -300,16 +300,16 @@
       "po_method": "explicit",
       "confidence_approx": 0.9,
       "flagged_checks": [],
-      "example_headline": "ADC/2026/0005 from A Datum Corporation matches PO-2026-1828; all checks passed.",
-      "notes": "One PDF, two pages: a typed cover letter (text layer, no invoice number, PO or amount) and the invoice as a scan. Each page is read its own way, so the scanned page goes through OCR. Read as one text PDF, only the letter would be seen: no GSTIN, so the vendor check would suspect impersonation (HOLD). Confidence 0.9 (part of it read by OCR; x0.95 more if the GSTIN needed an O->0 repair).",
+      "example_headline": "ADC-2026-0005 from A Datum Corporation matches PO-2026-1828; all checks passed.",
+      "notes": "One PDF, two pages: a typed cover letter (text layer, no invoice number, PO or amount) and the invoice as a scan. Each page is read its own way, so the scanned page goes through OCR. Read as one text PDF, only the letter would be seen: no invoice number or total, so REVIEW. Confidence 0.9 (part of it read by OCR; x0.95 more if the EIN needed a letter-to-digit repair).",
       "optional_check_ids": [
-        "gstin"
+        "ein"
       ],
       "confidence_range": [
         0.855,
         0.9
       ],
-      "expected_decision_if_scans_unreadable": "HOLD",
+      "expected_decision_if_scans_unreadable": "REVIEW",
       "set": "core",
       "expected_decision_rules_only": "APPROVE"
     }

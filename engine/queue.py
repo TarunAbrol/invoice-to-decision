@@ -17,7 +17,7 @@ from . import rules, store
 from .ai.assist import needs_po
 from .config import Policy
 from .parse import norm_po
-from .rules import over_billing, rs
+from .rules import over_billing, usd
 
 MIN_REASON = 5
 
@@ -91,7 +91,7 @@ def _refuse_if_already_paid(db: Path, run_id: int, result: dict, policy: Policy)
         row = next(r for r in others if r["id"] == dup["data"]["ledger_id"])
         run = f" by run #{row['source_run']}" if row.get("source_run") else ""
         raise ValueError(f"This invoice is already in the ledger ({row['invoice_number'] or 'no number'}, "
-                         f"{rs(row['total'])}, added{run}). Approving it again would pay it twice: reject it as "
+                         f"{usd(row['total'])}, added{run}). Approving it again would pay it twice: reject it as "
                          "a duplicate instead.")
 
 
@@ -115,8 +115,8 @@ def _ledger_row(db: Path, run_id: int, result: dict, action: str, reason: str,
         subtotal = f.get("subtotal") or 0
         if remaining <= 0 or not subtotal:
             raise ValueError("Nothing is left on this PO to approve.")
-        tax = round((f.get("tax_total") or 0) * remaining / subtotal, 2)  # GST in proportion to what is approved
-        note = (f"Partial approval: {rs(remaining)} of {rs(subtotal)} approved; {rs(subtotal - remaining)} over the "
+        tax = round((f.get("tax_total") or 0) * remaining / subtotal, 2)  # sales tax in proportion to what is approved
+        note = (f"Partial approval: {usd(remaining)} of {usd(subtotal)} approved; {usd(subtotal - remaining)} over the "
                 f"PO held. Reviewer: {reason}")
         return {**row, "subtotal": remaining, "tax": tax, "total": round(remaining + tax, 2), "note": note}, \
             "Approved (partial)"

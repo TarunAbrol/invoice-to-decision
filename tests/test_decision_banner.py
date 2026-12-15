@@ -3,7 +3,7 @@ from ui.components import decision_banner
 
 
 def _result(**extra) -> dict:
-    r = {"decision": "APPROVE", "headline": "Approve.", "fields": {"invoice_number": "GRD/2026/0087", "total": 100.0},
+    r = {"decision": "APPROVE", "headline": "Approve.", "fields": {"invoice_number": "GRD-2026-0087", "total": 100.0},
          "vendor_name": "Graphic Design Institute", "po_matched": "PO-2026-0022", "po_info": {"method": "explicit"},
          "duration_ms": 1200, "confidence_level": "High", "confidence": 0.9, "run_id": 7}
     r.update(extra)

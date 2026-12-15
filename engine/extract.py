@@ -1,7 +1,7 @@
 """Stage 2: turn invoice text into structured fields.
 
 Two readers:
-  * rules - regular expressions tuned to common Indian invoice layouts. Free, instant, offline.
+  * rules - regular expressions tuned to common US invoice layouts. Free, instant, offline.
   * AI    - any model from config/models.toml reads the PDF (or its page images, or its text) and fills
             one fixed schema. Handles layouts the rules have never seen. See engine/ai/.
 
@@ -14,37 +14,37 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, field
 
-from . import gst
+from . import taxid
 from .ai import catalogue
 from .ai.base import AILimitError, AIQuotaError, AIReadResult
 from .ai.reader import read_with_ai
 from .ai.schema import InvoiceFields
-from .config import BUYER, GST_RATE
-from .parse import norm_invoice_no, norm_po, to_amount, to_date  # noqa: F401 (re-exported)
+from .config import BUYER, TAX_RATE
+from .parse import company_key, norm_invoice_no, norm_po, to_amount, to_date  # noqa: F401 (re-exported)
 
 NUM = r"(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d{1,2})?"
-DATE = r"\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}"
+DATE = r"\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}"
 
 
 def _trailing_numbers(line: str) -> tuple[str, list[float]]:
     toks = line.split()
     nums = []
-    while toks and re.fullmatch(NUM, toks[-1].replace("Rs.", "")):
+    while toks and re.fullmatch(NUM, toks[-1].replace("$", "")):
         nums.insert(0, to_amount(toks.pop()))
     return " ".join(toks), nums
 
 
 # ---------------- rules reader ----------------
 def extract_rules(text: str, company: dict = BUYER) -> dict:
-    """Read the fields with patterns. company tells our own GSTIN apart from the vendor's."""
+    """Read the fields with patterns. company is who the invoices should be billed to (its name)."""
     lines = [l.strip() for l in text.splitlines() if l.strip()]
     low = [l.lower() for l in lines]
     out = {
-        "source": "rules", "vendor_name": None, "vendor_gstin": None, "vendor_gstin_repaired": False,
-        "buyer_gstin": None, "invoice_number": None, "invoice_date": None, "due_date": None,
+        "source": "rules", "vendor_name": None, "vendor_tax_id": None, "vendor_tax_id_repaired": False,
+        "bill_to": None, "invoice_number": None, "invoice_date": None, "due_date": None,
         "po_number": None, "line_items": [], "subtotal": None, "tax_lines": [], "tax_total": None,
-        "total": None, "tax_inclusive": False, "bank_account": None, "ifsc": None,
-        "bank_change_notice": False, "currency": "INR",
+        "total": None, "tax_inclusive": False, "bank_account": None, "routing_number": None,
+        "bank_change_notice": False, "currency": "USD",
     }
 
     # vendor name: first line that is not a document title
@@ -54,12 +54,20 @@ def extract_rules(text: str, company: dict = BUYER) -> dict:
             out["vendor_name"] = cand
             break
 
-    # GSTINs: buyer is ours, vendor is the other one
-    for g in gst.find_all(text):
-        if g["gstin"] == company["gstin"]:
-            out["buyer_gstin"] = g["gstin"]
-        elif out["vendor_gstin"] is None:
-            out["vendor_gstin"], out["vendor_gstin_repaired"] = g["gstin"], g["repaired"]
+    ein = taxid.find_ein(text)
+    if ein:
+        out["vendor_tax_id"], out["vendor_tax_id_repaired"] = ein["ein"], ein["repaired"]
+
+    # billed to: our own name anywhere on the invoice; else whatever follows the Bill To label
+    ours = company_key(company.get("name"))
+    if ours and f" {ours} " in f" {company_key(text)} ":
+        out["bill_to"] = company["name"]
+    else:
+        for i, l in enumerate(lines):
+            m = re.match(r"(?:bill(?:ed)?|sold)\s*to\s*[:\-]?\s*(.*)", l, re.I)
+            if m:
+                out["bill_to"] = m.group(1).strip() or (lines[i + 1] if i + 1 < len(lines) else None)
+                break
 
     m = re.search(r"(?:invoice\s*(?:no\.?|#|number)|bill\s*no\.?)\s*[:\-]?\s*([A-Z0-9][A-Z0-9/\-]+)", text, re.I)
     out["invoice_number"] = m.group(1).strip() if m else None
@@ -87,16 +95,16 @@ def extract_rules(text: str, company: dict = BUYER) -> dict:
             continue
         if re.match(r"^(sub\s*total|subtotal|taxable\s*value)\b", lo):
             out["subtotal"], in_particulars = last, False
-        elif re.match(r"^(cgst|sgst|igst|utgst)\b", lo):
-            out["tax_lines"].append({"type": lo[:4].upper().strip(), "rate": rate, "amount": last})
-        elif re.match(r"^total\s*\(?\s*inclusive", lo) or "inclusive of gst" in lo and lo.startswith("total"):
+        elif re.match(r"^(sales\s*tax|tax)\b(?!\s*id)", lo):
+            out["tax_lines"].append({"type": "Sales tax", "rate": rate, "amount": last})
+        elif re.match(r"^total\s*\(?\s*(tax\s*included|incl)", lo):
             out["total"], out["tax_inclusive"] = last, True
-        elif re.match(r"^(grand\s*total|amount\s*payable|total)\b", lo) and out["total"] is None:
+        elif re.match(r"^(grand\s*total|amount\s*due|balance\s*due|amount\s*payable|total)\b", lo) and out["total"] is None:
             out["total"] = last
         else:
             desc, tnums = _trailing_numbers(l)
             if len(tnums) >= 3 and tnums[-1] and abs(tnums[-3] * tnums[-2] - tnums[-1]) <= 1:
-                d = re.sub(r"^\d+\s+", "", desc)  # drop the row number; an HSN code, if any, was in tnums
+                d = re.sub(r"^\d+\s+", "", desc)  # drop the row number
                 out["line_items"].append({"description": d, "quantity": tnums[-3],
                                           "unit_price": tnums[-2], "amount": tnums[-1]})
             elif in_particulars and len(tnums) == 1 and "." in l.split()[-1]:
@@ -106,11 +114,10 @@ def extract_rules(text: str, company: dict = BUYER) -> dict:
     if out["tax_lines"]:
         out["tax_total"] = round(sum(t["amount"] or 0 for t in out["tax_lines"]), 2)
 
-    m = re.search(r"(?:a/?c\s*no\.?|account\s*no\.?|a/c)\s*[:\-]?\s*([0-9]{9,18})", text, re.I)
+    m = re.search(r"(?:account\s*(?:no\.?|number|#)|acct\.?\s*(?:no\.?|#)?|a/c)\s*[:\-]?\s*([0-9]{6,17})", text, re.I)
     out["bank_account"] = m.group(1) if m else None
-    m = re.search(r"\b([A-Z]{4}[0O][A-Z0-9]{6})\b", text)
-    if m:
-        out["ifsc"] = m.group(1)[:4] + "0" + m.group(1)[5:]
+    m = re.search(r"(?:routing|aba|rtn)\s*(?:no\.?|number|#)?\s*[:\-]?\s*([0-9]{9})\b", text, re.I)
+    out["routing_number"] = m.group(1) if m else None
     out["bank_change_notice"] = bool(re.search(
         r"(new|changed|updated|revised)\s+(bank|account)|bank\s+(details|account)\s+(have|has)\s+changed", text, re.I))
     return out
@@ -126,9 +133,9 @@ def fields_from_ai(ai: InvoiceFields) -> dict:
     for item in out["line_items"]:
         item["description"] = item.get("description") or ""
     for tax in out["tax_lines"]:
-        tax["type"] = tax.get("type") or "unlabelled"     # the GST type check then sends it to a person
-    if out["vendor_gstin"]:
-        out["vendor_gstin"], out["vendor_gstin_repaired"] = gst.repair(out["vendor_gstin"])
+        tax["type"] = tax.get("type") or "Sales tax"
+    if out["vendor_tax_id"]:
+        out["vendor_tax_id"], out["vendor_tax_id_repaired"] = taxid.repair_ein(out["vendor_tax_id"])
     if out["tax_lines"]:
         out["tax_total"] = round(sum((t.get("amount") or 0) for t in out["tax_lines"]), 2)
     return out
@@ -166,7 +173,7 @@ def compare(ai: dict, rules: dict) -> CrossCheck:
             cross.unconfirmed.append(label)
         elif norm and norm(x) != norm(y):
             cross.disagreements.append(f"{label}: {x} vs {y}")
-        elif not norm and abs(x - y) > 1:  # amounts: allow a rupee of rounding
+        elif not norm and abs(x - y) > 0.05:  # amounts: allow a few cents of rounding
             cross.disagreements.append(f"{label}: {x:,.2f} vs {y:,.2f}")
     return cross
 
@@ -199,7 +206,7 @@ def extract(text: str, images: list[bytes], pdf_bytes: bytes, model_id: str | No
 
     # Tax-inclusive totals: back-calculate the taxable value.
     if fields.get("tax_inclusive") and fields.get("total") and not fields.get("subtotal"):
-        fields["subtotal"] = round(fields["total"] / (1 + GST_RATE), 2)
+        fields["subtotal"] = round(fields["total"] / (1 + TAX_RATE), 2)
         fields["tax_total"] = round(fields["total"] - fields["subtotal"], 2)
         meta["back_calculated_tax"] = True
     return fields, meta

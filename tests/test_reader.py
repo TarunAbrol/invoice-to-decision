@@ -121,7 +121,7 @@ def test_a_nearly_blank_typed_page_is_not_treated_as_a_scan(monkeypatch):
 
     out = io.BytesIO()
     c = canvas.Canvas(out, pagesize=A4)
-    c.drawString(72, 760, "TAX INVOICE No ABC/2026/0001, total Rs 1,18,000 payable within 30 days.")
+    c.drawString(72, 760, "INVOICE No ABC-2026-0001, total $1,180.00 payable within 30 days.")
     c.showPage()
     c.drawString(72, 760, "Thank you.")
     c.showPage()

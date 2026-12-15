@@ -40,9 +40,9 @@ def test_dashboard_shows_every_kpi_for_the_workspace(three_runs):
     assert shown["Invoices processed"] == "3"
     assert shown["Auto-approved"] == "33%"
     assert shown["Open in work queue"] == "2"
-    assert shown["Value approved"] == "₹7,34,77,814"
-    assert shown["Blocked by HOLD"] == "₹7,27,175"
-    assert shown["Duplicates prevented"] == "₹69,839"
+    assert shown["Value approved"] == "$842,467.46"
+    assert shown["Blocked by HOLD"] == "$8,337.50"
+    assert shown["Duplicates prevented"] == "$800.74"
     assert shown["AI spend"] == "$0"                        # the rules reader costs nothing
     assert shown["Hours saved"] == "6 min"                  # one auto-approval at 6 minutes each
 

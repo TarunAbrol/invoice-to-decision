@@ -14,7 +14,7 @@ import streamlit as st
 from engine.ai.assist import template_email, vendor_reason
 from engine.ai.catalogue import format_usd
 from engine.reader import render_pages
-from engine.rules import rs
+from engine import rules
 
 from .theme import DECISION_STYLE, STATE_STYLE, icon
 
@@ -26,9 +26,9 @@ def esc(value) -> str:
     return html.escape("" if value is None else str(value))
 
 
-def inr(amount) -> str:
-    """Rupees in Indian grouping for display: ₹2,95,000."""
-    return "—" if amount is None else rs(amount).replace("Rs ", "₹")
+def usd(amount) -> str:
+    """US dollars for display: $295,000.00."""
+    return "—" if amount is None else rules.usd(amount)
 
 
 def nice_date(iso: str | None) -> str:
@@ -61,7 +61,7 @@ def decision_chip(decision: str, strong: bool = False) -> str:
 
 
 def header(reader_label: str, workspace: str | None = None, ocr_ok: bool = True,
-           company: str = "Wide World Importers India Pvt Ltd") -> None:
+           company: str = "Wide World Importers") -> None:
     chips = [chip(f"Reader: {reader_label}", icon_name="spark")]
     if workspace:
         chips.append(chip(f"Workspace {workspace}", muted=True))
@@ -140,7 +140,7 @@ def decision_banner(r: dict) -> str:
                             icon_name="mail"))
     facts = [("Vendor", r.get("vendor_name") or f.get("vendor_name") or "Unknown"),
              ("Invoice no.", f.get("invoice_number") or "Not printed"),
-             ("Amount", inr(f.get("total"))), ("Purchase order", po)]
+             ("Amount", usd(f.get("total"))), ("Purchase order", po)]
     facts_html = "".join(f'<div class="itd-fact"><div class="itd-fact-label">{esc(k)}</div>'
                          f'<div class="itd-fact-value">{esc(v)}</div></div>' for k, v in facts)
     return f"""
@@ -197,12 +197,12 @@ def ai_read_panel(r: dict) -> None:
 
 def fields_view(r: dict) -> None:
     f = r["fields"]
-    rows = [("Vendor (as printed)", f.get("vendor_name")), ("Vendor GSTIN", f.get("vendor_gstin")),
-            ("Billed-to GSTIN", f.get("buyer_gstin")), ("Invoice number", f.get("invoice_number")),
+    rows = [("Vendor (as printed)", f.get("vendor_name")), ("Vendor EIN", f.get("vendor_tax_id")),
+            ("Billed to", f.get("bill_to")), ("Invoice number", f.get("invoice_number")),
             ("Invoice date", f.get("invoice_date")), ("Due date", f.get("due_date")),
             ("PO (as printed)", f.get("po_number") or "none printed"), ("PO matched", r.get("po_matched")),
-            ("Taxable value", inr(f.get("subtotal"))), ("GST", inr(f.get("tax_total"))), ("Total", inr(f.get("total"))),
-            ("Bank account", f.get("bank_account")), ("IFSC", f.get("ifsc"))]
+            ("Subtotal", usd(f.get("subtotal"))), ("Sales tax", usd(f.get("tax_total"))), ("Total", usd(f.get("total"))),
+            ("Bank account", f.get("bank_account")), ("Routing number", f.get("routing_number"))]
     table = pd.DataFrame(rows, columns=["Field", "Value"]).fillna("—").astype(str)
     st.dataframe(table, hide_index=True, width="stretch")
     if f.get("line_items"):

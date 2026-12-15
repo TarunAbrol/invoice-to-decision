@@ -9,8 +9,9 @@ Invoices that need review wait on the Review page, every action is logged, and M
 measures how well each reader does.
 
 People sign in with email and password, or try the demo as a guest. Each account's data is kept apart by
-Postgres row-level security in Supabase. The demo company is Microsoft's **Wide World Importers** sample data,
-adapted for India (rupees, GST, GSTINs, IFSC codes). Guests get the demo company. A new account starts empty:
+Postgres row-level security in Supabase. The demo company is Microsoft's **Wide World Importers** sample data:
+a US importer in San Francisco, with its suppliers' own names, dollar amounts and 15% sales tax. Guests get the
+demo company. A new account starts empty:
 it sets its own company and imports its own suppliers and purchase orders from CSV, or switches to the demo
 company to try the sample invoices.
 
@@ -23,8 +24,8 @@ company to try the sample invoices.
 ```
 PDF ─► Read ─► Extract ─► Validate ─► Vendor & bank ─► Duplicates ─► Match PO ─► Decide
        text     AI reader  maths,      master data,     AP ledger     printed or     reasons,
-       or OCR   + rules    GST, GSTIN, approval,                      inferred PO,   next action,
-                reader     dates       bank details                   PO balance     vendor email
+       or OCR   + rules    sales tax, approval,                       inferred PO,   next action,
+                reader     EIN, dates  bank details                   PO balance     vendor email
 ```
 
 Every check returns an outcome and, if it matters, an action. The strictest action wins:
@@ -34,11 +35,11 @@ Every check returns an outcome and, if it matters, an action. The strictest acti
 |---|---|---|
 | Read | Each page from its text layer; OCR (or the AI reader) for scanned pages. One PDF can mix both | Review if nothing, or a scanned page, can't be read |
 | Extract | Rules reader always; AI reader when one is chosen. The two are cross-checked | Review if they disagree |
-| Validate | Required fields; GSTIN format and checksum (with OCR repair); billed to our GSTIN; lines sum; GST = 18%; subtotal + GST = total; CGST+SGST vs IGST by state; invoice date | Reject for vendor errors on a clean PDF; Review if the read was OCR or the readers disagreed |
-| Vendor & bank | Vendor found by GSTIN; approved; bank account and IFSC match the master | Review (unknown or unapproved); **Hold** (GSTIN or bank mismatch) |
+| Validate | Required fields; vendor EIN format (with OCR repair); billed to our company name; lines sum; sales tax = 15%; subtotal + sales tax = total; invoice date | Reject for vendor errors on a clean PDF; Review if the read was OCR or the readers disagreed |
+| Vendor & bank | Vendor found by EIN (or by name when no EIN is printed); approved; bank account and routing number match the master | Review (unknown or unapproved); **Hold** (EIN or bank mismatch) |
 | Duplicates | Same vendor and same number however it is written (APX/42 = APX-0042); or same amount within 7 days | Reject (exact); Review (possible) |
-| Purchase order | Printed PO; else the one PO of this vendor's that the email names; else one inferred from amount and items with a clear margin; PO open; billing stays within the PO value plus tolerance (the lower of 1% or Rs 1,000) | Review, with options for over-billing |
-| Decide | Strictest action; read confidence (OCR, repaired GSTIN, PO inferred or taken from the email, reader disagreement); an approval needs at least 70% | |
+| Purchase order | Printed PO; else the one PO of this vendor's that the email names; else one inferred from amount and items with a clear margin; PO open; billing stays within the PO value plus tolerance (the lower of 1% or $10) | Review, with options for over-billing |
+| Decide | Strictest action; read confidence (OCR, repaired EIN, PO inferred or taken from the email, reader disagreement); an approval needs at least 70% | |
 
 The **How it works** tab in the app shows the same rules, the confidence factors and the decision order.
 
@@ -91,17 +92,17 @@ Fourteen labelled invoices: ten familiar ones the rules were written for, and fo
 | # | What it tests | Expected |
 |---|---|---|
 | 01 | Clean PDF, printed PO, exact amount | Approve |
-| 02 | Multi-line, IGST, PO printed as `PO/2026/2060` | Approve |
-| 03 | Part-bill on a PO that is already 65% billed | Approve (Rs 1,31,750 left on the PO) |
+| 02 | Multi-line services layout, PO printed as `PO/2026/2060` | Approve |
+| 03 | Part-bill on a PO that is already 65% billed | Approve ($1,550 left on the PO) |
 | 04 | The next part-bill overshoots the PO | Needs review, with approve-partial in the work queue |
-| 05 | Scan of an invoice already in the ledger, numbered `LIT-2026-179` instead of `LIT/2026/0179` | Reject (duplicate) |
+| 05 | Scan of an invoice already in the ledger, numbered `LIT-2026-254` instead of `LIT-2026-0254` | Reject (duplicate) |
 | 06 | Scan, no PO printed, two open POs | Approve (PO inferred, lower confidence) |
 | 07 | Bank account differs from the vendor master; the invoice announces "new bank details" | Hold (call the vendor on the number on file) |
-| 08 | GST is Rs 19,809.20; 18% of Rs 98,940 is Rs 17,809.20 | Reject (vendor email drafted) |
-| 09 | GST included in one total | Approve (tax back-calculated) |
+| 08 | Sales tax is $199.60; 15% of $1,164 is $174.60 | Reject (vendor email drafted) |
+| 09 | Sales tax included in one total | Approve (tax back-calculated) |
 | 10 | Unseen layout with labels the rules reader doesn't know | Approve with an AI reader; Needs review with rules alone |
 | 11 | One bundled line and no PO number | Approve with an AI reader (PO inferred); Needs review with rules alone |
-| 12 | Phone photo of a printed invoice | Approve with an AI reader; Needs review with rules alone |
+| 12 | Phone photo of a printed invoice | Approve (OCR or an AI reader; a misread figure sends it to review) |
 | 13 | No invoice number printed | Needs review with every reader (a reader that invents a number fails) |
 | 14 | A typed cover letter, then the invoice as a scan, in one PDF | Approve (letter from its text layer, invoice with OCR) |
 
@@ -115,13 +116,14 @@ matrix and per-field results):
 
 | Reader | Familiar (01-09, 14) | Unseen (10-13) | Total | False approvals | Field accuracy | Median time | Cost per invoice |
 |---|---|---|---|---|---|---|---|
-| Rules + OCR, no AI | 10/10 | 1/4 | 11/14 | 0 | 91% | 0.21 s | free |
+| Rules + OCR, no AI | 10/10 | 2/4 | 12/14 | 0 | 92% | 0.19 s | free |
 
-Rules alone handle every familiar invoice and send the unfamiliar ones for review, never approving one they
-can't read. AI readers are scored the same way once their keys are set (`--reader claude-haiku`, or any id
+Rules alone handle every familiar invoice and the phone photo, and send the two unfamiliar layouts for review,
+never approving one they can't read. AI readers are scored the same way once their keys are set (`--reader claude-haiku`, or any id
 from `config/models.toml`), and their results are added to the Accuracy tab's comparison. With an AI reader the
-target is 14/14 with no false approvals. One note: where Tesseract misreads sample 12's photo (version 5.4 does),
-the cross-check sees a disagreement and sends it for review, so even a perfect AI reader scores 13/14 there.
+target is 14/14 with no false approvals. One note: OCR on sample 12's photo can differ between Tesseract
+versions. Where it misreads a figure, the cross-check sees a disagreement and sends the invoice for review, so
+even a perfect AI reader scores 13/14 there.
 That is the safe outcome.
 
 ## Run it locally
@@ -215,5 +217,5 @@ tests/                    pytest suite
 - **Password reset and Google sign-in** are not in this version.
 - **Staying signed in:** Streamlit Community Cloud doesn't pass cookies to the app, so reloading the page signs
   you out. Sign in again and your data is still there; a guest's work is lost on reload.
-- Demo data comes from Microsoft's Wide World Importers sample (MIT licence), adapted for India. Don't upload
+- Demo data comes from Microsoft's Wide World Importers sample (MIT licence), with dates moved to 2026. Don't upload
   confidential documents.

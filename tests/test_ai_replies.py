@@ -22,14 +22,11 @@ def test_a_line_item_with_no_description_still_gets_a_decision(fresh_db, fake_mo
     assert r["decision"] in {"APPROVE", "REVIEW"}
 
 
-def test_a_tax_line_with_no_type_goes_to_a_person(fresh_db, fake_model):
+def test_a_tax_line_with_no_type_still_gets_a_decision(fresh_db, fake_model):
     file = "01_litware_clean_po_match.pdf"
-    ai_reads(fake_model, file, lambda f: f["tax_lines"][1].update(type=None))
+    ai_reads(fake_model, file, lambda f: f["tax_lines"][0].update(type=None))
     r = run(pdf(file), file, db=fresh_db, model_id="fake", today=TODAY)
-    gst_type = next(c for c in r["checks"] if c["id"] == "gsttype")
-    assert (gst_type["outcome"], gst_type["action"]) == ("fail", "REVIEW")
-    assert "unlabelled" in gst_type["message"]
-    assert r["decision"] == "REVIEW"
+    assert r["decision"] == "APPROVE"            # sales tax is checked on its amount; the label doesn't change it
 
 
 def test_an_unexpected_error_during_a_run_shows_a_plain_message(tmp_path, monkeypatch):

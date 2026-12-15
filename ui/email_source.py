@@ -2,14 +2,15 @@
 mailbox, Check mail, and the emails that arrived."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from email.utils import parseaddr
 
 import streamlit as st
 
 from engine import company_data, inbox, mailbox
 
-IST = timezone(timedelta(hours=5, minutes=30))    # times are shown in India time
+PACIFIC = ZoneInfo("America/Los_Angeles")    # times are shown in the demo company's time (San Francisco)
 BODY_LINES = 6                                    # lines of the email shown above the preview
 FORWARDING_STEPS = """**Gmail**
 1. Settings → See all settings → **Forwarding and POP/IMAP** → Add a forwarding address: `{address}`.
@@ -25,7 +26,7 @@ In Microsoft 365, an admin may need to allow forwarding outside the company."""
 
 def _when(iso: str | None) -> str:
     try:
-        return datetime.fromisoformat(iso).astimezone(IST).strftime("%d %b %H:%M")
+        return datetime.fromisoformat(iso).astimezone(PACIFIC).strftime("%d %b %H:%M")
     except (TypeError, ValueError):
         return ""
 
@@ -52,7 +53,7 @@ def _check(db, code: str) -> None:
     if clicked or checked not in st.session_state:
         with st.spinner("Checking mail..."):
             st.session_state["mail_problem"] = inbox.check(db)
-        st.session_state[checked] = datetime.now(IST).strftime("%H:%M")
+        st.session_state[checked] = datetime.now(PACIFIC).strftime("%H:%M")
         st.session_state.pop("email_item", None)      # select the newest email again
     if st.session_state.get("mail_problem"):
         st.warning(st.session_state["mail_problem"], icon=":material/cloud_off:")

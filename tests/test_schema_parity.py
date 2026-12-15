@@ -33,9 +33,21 @@ def postgres_columns() -> dict[str, set[str]]:
     for name, body in re.findall(r"create table goodinvoice\.(\w+) \((.*?)\n\);", SQL, re.S):
         words = [p.strip().split()[0] for p in _split_top_level(body) if p.strip()]
         tables[name] = {w for w in words if w not in ("unique", "primary", "constraint", "check", "foreign")}
-    for name, column in re.findall(r"alter table goodinvoice\.(\w+)\s+add column (\w+)", SQL):   # later migrations
-        tables[name].add(column)
+    # later migrations, in order: added, renamed and dropped columns
+    for name, action, column, new in re.findall(r"alter table goodinvoice\.(\w+)\s+(add|drop|rename) column (\w+)"
+                                                r"(?: to (\w+))?", SQL):
+        if action == "add":
+            tables[name].add(column)
+        elif action == "drop":
+            tables[name].discard(column)
+        else:
+            tables[name].discard(column)
+            tables[name].add(new)
     return tables
+
+
+def dropped_columns(table: str) -> set[str]:
+    return set(re.findall(rf"alter table goodinvoice\.{table}\s+drop column (\w+)", SQL))
 
 
 def sqlite_columns(schema: str) -> dict[str, set[str]]:
@@ -47,7 +59,8 @@ def sqlite_columns(schema: str) -> dict[str, set[str]]:
 
 def test_there_are_migrations():
     assert [p.name.split("_", 1)[1] for p in MIGRATIONS] == ["goodinvoice_schema.sql", "goodinvoice_rls.sql",
-                                                             "goodinvoice_inbox.sql", "goodinvoice_ap_email.sql"]
+                                                             "goodinvoice_inbox.sql", "goodinvoice_ap_email.sql",
+                                                             "goodinvoice_us.sql"]
 
 
 @pytest.mark.parametrize("schema", [store.SCHEMA, shared.SCHEMA], ids=["workspace", "shared"])
@@ -79,11 +92,13 @@ def test_an_account_reads_and_changes_only_its_own_company_profile():
     assert sorted(action for _, action, _ in policies) == ["select", "update"]          # no insert, no delete
     assert all(body.count("id = (select auth.uid())") == (2 if action == "update" else 1)
                for _, action, body in policies)
-    grants = re.findall(r"grant ([^;]*) on goodinvoice\.accounts to authenticated", SQL)
-    assert sorted(grants) == ["select (ap_email), update (ap_email)",   # the AP mailbox it forwards from
-                              "select (id, company_name, company_gstin, company_state, uses_own_data)",
-                              "select (inbox_code)",            # an account reads its email code, never changes it
-                              "update (company_name, company_gstin, company_state, uses_own_data)"]
+    granted = {"select": set(), "update": set()}       # a dropped column takes its grants with it
+    for grant in re.findall(r"grant ([^;]*) on goodinvoice\.accounts to authenticated", SQL):
+        for privilege, columns in re.findall(r"(select|update) \(([^)]*)\)", grant):
+            granted[privilege] |= {c.strip() for c in columns.split(",")} - dropped_columns("accounts")
+    # an account reads its email code but never changes it; it reads and changes its company and AP mailbox
+    assert granted == {"select": {"id", "company_name", "uses_own_data", "inbox_code", "ap_email"},
+                       "update": {"company_name", "uses_own_data", "ap_email"}}
 
 
 def test_an_account_reads_adds_and_deletes_only_its_own_emails_and_never_changes_one():

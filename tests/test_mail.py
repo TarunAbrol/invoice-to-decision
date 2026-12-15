@@ -7,7 +7,7 @@ ADDRESS = "ap-inbox+3f9a1c0b7e2d@example.com"
 PDF = b"%PDF-1.4 a small invoice"
 
 
-def make(subject="Invoice LIT/2026/0203", body="Please find our invoice attached.", pdfs=(("invoice.pdf", PDF),),
+def make(subject="Invoice LIT-2026-0278", body="Please find our invoice attached.", pdfs=(("invoice.pdf", PDF),),
          html=None, to=ADDRESS, sender="Asha Rao <asha@litware.example>") -> EmailMessage:
     m = EmailMessage()
     m["From"], m["To"], m["Delivered-To"], m["Subject"] = sender, to, to, subject
@@ -25,8 +25,8 @@ def make(subject="Invoice LIT/2026/0203", body="Please find our invoice attached
 
 def test_an_email_with_a_pdf():
     e = mail.parse_email(make().as_bytes())
-    assert (e.sender, e.subject) == ("Asha Rao <asha@litware.example>", "Invoice LIT/2026/0203")
-    assert e.received_at == "2026-12-15T05:10:00+00:00"           # kept in UTC, shown in India time
+    assert (e.sender, e.subject) == ("Asha Rao <asha@litware.example>", "Invoice LIT-2026-0278")
+    assert e.received_at == "2026-12-15T05:10:00+00:00"           # kept in UTC, shown in US Pacific time
     assert e.body.strip() == "Please find our invoice attached."
     assert [(a.file_name, a.data, a.note) for a in e.attachments] == [("invoice.pdf", PDF, None)]
     assert ADDRESS in e.recipients
@@ -42,9 +42,9 @@ def test_a_pdf_sent_as_a_generic_file_still_counts():
 
 def test_a_forward_with_the_original_inline_keeps_its_pdf_and_po():
     body = ("---------- Forwarded message ---------\nFrom: billing@graphicdesign.example\n"
-            "Subject: Invoice GRD/2026/0087\n\nPlease bill this against PO/2026/22.")
-    e = mail.parse_email(make(subject="Fwd: Invoice GRD/2026/0087", body=body).as_bytes())
-    assert e.subject == "Fwd: Invoice GRD/2026/0087" and len(e.attachments) == 1
+            "Subject: Invoice GRD-2026-0087\n\nPlease bill this against PO/2026/22.")
+    e = mail.parse_email(make(subject="Fwd: Invoice GRD-2026-0087", body=body).as_bytes())
+    assert e.subject == "Fwd: Invoice GRD-2026-0087" and len(e.attachments) == 1
     assert e.po_refs == ["PO-2026-0022"]
 
 

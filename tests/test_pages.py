@@ -2,13 +2,13 @@
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from engine import company_data, gst, store, workspace
+from engine import company_data, store, workspace
 from ui import state
 
 from conftest import ROOT
 
 PAGES = ["process", "review", "insights", "suppliers", "settings", "how"]
-ACME_GSTIN = "27AAACA1234B1Z" + gst.checksum_char("27AAACA1234B1Z")
+ACME = "Acme Traders Inc."
 
 
 @pytest.fixture
@@ -44,22 +44,21 @@ def test_every_page_opens(app, name):
 
 def test_settings_changes_the_company_the_checks_use(app):
     open_page(app, "settings")
-    app.text_input(key="company_name").input("Acme Traders Pvt Ltd")
-    app.text_input(key="company_gstin").input(ACME_GSTIN)
+    app.text_input(key="company_name").input(ACME)
     app.button(key="company_save").click().run()
     assert not app.exception and not app.error
     db = workspace.db_path(app.session_state["workspace_id"])
-    assert company_data.company(db)["name"] == "Acme Traders Pvt Ltd"
+    assert company_data.company(db)["name"] == ACME
 
 
-def test_a_bad_company_gstin_is_explained_and_changes_nothing(app):
+def test_a_bad_ap_email_is_explained_and_changes_nothing(app):
     open_page(app, "settings")
-    app.text_input(key="company_name").input("Acme Traders Pvt Ltd")
-    app.text_input(key="company_gstin").input("27AAACA1234B1Z0")
+    app.text_input(key="company_name").input(ACME)
+    app.text_input(key="company_ap_email").input("ap at acme")
     app.button(key="company_save").click().run()
-    assert any("not a valid GSTIN" in e.value for e in app.error)
+    assert any("is not an email address" in e.value for e in app.error)
     db = workspace.db_path(app.session_state["workspace_id"])
-    assert company_data.company(db)["name"] == "Wide World Importers India Pvt Ltd"
+    assert company_data.company(db)["name"] == "Wide World Importers"
 
 
 # ---------------- a new email account: blank until it sets itself up ----------------
@@ -68,9 +67,8 @@ def make_blank(db):
     with store.conn(db) as c:
         for table in ("resolutions", "stages", "runs", "ledger", "po_lines", "purchase_orders", "vendors"):
             c.execute(f"DELETE FROM {table}")
-        c.execute("INSERT INTO accounts (id, company_name, company_gstin, company_state, uses_own_data) "
-                  "VALUES (1, '', '', '', 1) ON CONFLICT (id) DO UPDATE SET company_name = '', company_gstin = '', "
-                  "company_state = '', uses_own_data = 1")
+        c.execute("INSERT INTO accounts (id, company_name, uses_own_data) "
+                  "VALUES (1, '', 1) ON CONFLICT (id) DO UPDATE SET company_name = '', uses_own_data = 1")
 
 
 @pytest.fixture
@@ -100,13 +98,13 @@ def test_every_page_opens_for_a_new_account(blank_app, name):
 
 def test_once_set_up_an_account_uploads_its_own_invoices_and_sees_no_samples(blank_app):
     db = workspace.db_path(blank_app.session_state["workspace_id"])
-    company_data.set_company(db, "Acme Traders Pvt Ltd", ACME_GSTIN)
+    company_data.set_company(db, ACME)
     assert company_data.import_own_data(db, company_data.VENDORS_TEMPLATE, company_data.POS_TEMPLATE) == []
     open_page(blank_app, "process")
     assert "sample" not in [s.key for s in blank_app.selectbox]
     choose_source(blank_app, "Upload a PDF")                  # Email comes first for an account's own data
     assert blank_app.file_uploader
-    assert "Acme Traders Pvt Ltd" in header_tagline(blank_app)
+    assert ACME in header_tagline(blank_app)
 
 
 # ---------------- invoices by email (SPEC section 15) ----------------
@@ -135,7 +133,7 @@ def test_a_sample_email_runs_end_to_end_with_its_po_from_the_email(app):
     open_page(app, "process")
     choose_source(app, "Email")
     app.selectbox(key="email_item").set_value("sample-2").run()
-    assert any("Subject: Invoice GRD/2026/0087 against PO-2026-0022" in t.value for t in app.text)
+    assert any("Subject: Invoice GRD-2026-0087 against PO-2026-0022" in t.value for t in app.text)
     next(b for b in app.button if b.label == "Run process").click().run()
     assert not app.exception
     r = app.session_state["last"]
@@ -179,7 +177,7 @@ def test_an_emailed_file_that_is_not_a_pdf_gets_a_plain_message(app):
 
 def test_an_account_on_its_own_data_starts_on_email_and_sees_no_samples(blank_app):
     db = workspace.db_path(blank_app.session_state["workspace_id"])
-    company_data.set_company(db, "Acme Traders Pvt Ltd", ACME_GSTIN)
+    company_data.set_company(db, ACME)
     assert company_data.import_own_data(db, company_data.VENDORS_TEMPLATE, company_data.POS_TEMPLATE) == []
     open_page(blank_app, "process")
     assert blank_app.segmented_control(key="source").options == ["Email", "Upload a PDF"]
@@ -192,7 +190,7 @@ def test_the_email_source_shows_the_goodinvoice_address_and_how_to_forward_from_
     monkeypatch.setenv("INBOX_APP_PASSWORD", "abcdefghijklmnop")
     monkeypatch.setattr(inbox, "check", lambda db, connect=None: None)
     db = workspace.db_path(app.session_state["workspace_id"])
-    company_data.set_company(db, "Acme Traders Pvt Ltd", ACME_GSTIN, "ap@acme.example")
+    company_data.set_company(db, ACME, "ap@acme.example")
     open_page(app, "process")
     choose_source(app, "Email")
     assert [c.value for c in app.code] == [f"ap-inbox+{inbox.code(db)}@example.com"]

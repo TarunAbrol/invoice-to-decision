@@ -64,7 +64,7 @@ def test_two_of_this_vendors_pos_in_the_email_fall_back_to_inference(fresh_db):
     assert "more than one" in next(c for c in checks if c["id"] == "po_email")["message"]
 
 
-EMAIL_06 = {"sender": "Billing <billing@graphicdesign.example>", "subject": "Invoice GRD/2026/0087 against PO-2026-0022",
+EMAIL_06 = {"sender": "Billing <billing@graphicdesign.example>", "subject": "Invoice GRD-2026-0087 against PO-2026-0022",
             "received_at": "2026-12-11T04:30:00+00:00", "po_refs": ["PO-2026-0022"]}
 
 
@@ -74,7 +74,7 @@ def test_an_invoice_from_email_says_so_and_takes_its_po_from_the_email(fresh_db)
     assert r["decision"] == "APPROVE"
     assert r["po_info"]["method"] == "email" and r["confidence"] == 0.81   # read from a scan x PO not printed
     assert r["stages"][0]["summary"].startswith(
-        'From email: Billing <billing@graphicdesign.example>, "Invoice GRD/2026/0087 against PO-2026-0022".')
+        'From email: Billing <billing@graphicdesign.example>, "Invoice GRD-2026-0087 against PO-2026-0022".')
     assert r["email"] == {k: EMAIL_06[k] for k in ("sender", "subject", "received_at")}
     assert "taken from the email" in r["headline"]
 

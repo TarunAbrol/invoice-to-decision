@@ -1,8 +1,8 @@
 """Your company and your own data.
 
-Every workspace starts on the demo company (Wide World Importers India) and its suppliers and purchase orders.
-An account can set its own company name and GSTIN (invoices must then be billed to that GSTIN), and replace the
-demo suppliers and POs with its own from two CSV files. Going back to the demo restores the demo data.
+Every workspace starts on the demo company (Wide World Importers) and its suppliers and purchase orders.
+An account can set its own company name (invoices must then be billed to that name), and replace the demo
+suppliers and POs with its own from two CSV files. Going back to the demo restores the demo data.
 
 Switching data starts a clean workspace: processed invoices, the work queue and the ledger refer to the old
 suppliers, so they are cleared with them. Nothing is changed unless both files pass every check.
@@ -14,28 +14,28 @@ import io
 import re
 
 from . import db as database
-from . import gst, store
+from . import store, taxid
 from .config import BUYER
 from .parse import norm_po, to_date
 
-VENDORS_TEMPLATE = """vendor_id,vendor_name,gstin,bank_account,ifsc,payment_terms_days,city,phone_on_file,category
-S001,Shree Packaging Pvt Ltd,29AAKCS4321K1Z1,50200012345678,HDFC0001234,30,Bengaluru,+91 80 4123 4567,Packaging
-S002,Kaveri Foods LLP,33AAPFK7777L1ZH,6012345678901,ICIC0004321,15,Chennai,+91 44 2345 6789,Food
+VENDORS_TEMPLATE = """vendor_id,vendor_name,tax_id,bank_account,routing_number,payment_terms_days,city,state,phone_on_file,category
+S001,Bayside Packaging LLC,94-3187265,40012345678,121000358,30,Oakland,CA,(510) 555-0142,Packaging
+S002,Prairie Foods Inc,,6012345678901,071000013,15,Chicago,IL,(312) 555-0187,Food
 """
 POS_TEMPLATE = """po_number,vendor_id,po_date,description,amount_ex_tax,status
-PO-2026-0001,S001,2026-12-01,Corrugated boxes 5-ply (2000 units),50000.00,Open
-PO-2026-0002,S002,2026-12-02,Rice 25 kg bags (100 bags),120000.50,Open
+PO-2026-0001,S001,2026-12-01,Corrugated boxes 5-ply (2000 units),5000.00,Open
+PO-2026-0002,S002,2026-12-02,Rice 25 lb bags (100 bags),1200.50,Open
 """
 
-VENDOR_COLUMNS = ("vendor_id", "vendor_name", "gstin", "bank_account", "ifsc")     # required
-VENDOR_OPTIONAL = ("payment_terms_days", "city", "phone_on_file", "category")
+VENDOR_COLUMNS = ("vendor_id", "vendor_name", "tax_id", "bank_account", "routing_number")   # required columns
+VENDOR_BLANK_OK = ("tax_id",)      # US suppliers often leave the EIN off: it may be empty
+VENDOR_OPTIONAL = ("payment_terms_days", "city", "state", "phone_on_file", "category")
 PO_COLUMNS = ("po_number", "vendor_id", "po_date", "description", "amount_ex_tax")
 PO_OPTIONAL = ("status",)
 MAX_ROWS = 20_000            # per file: keeps an import quick and the free database small
 DEFAULT_TERMS_DAYS = 30
-IFSC = re.compile(r"[A-Z]{4}0[A-Z0-9]{6}")
 EMAIL = re.compile(r"[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+")
-BANK_ACCOUNT = re.compile(r"\d{9,18}")
+BANK_ACCOUNT = re.compile(r"\d{6,17}")
 
 
 # ---------------- the company ----------------
@@ -45,50 +45,44 @@ def _this_account(db) -> str:
 
 
 def company(db) -> dict:
-    """Who the invoices must be billed to: {name, gstin, state_code, uses_own_data, ap_email}. ap_email is the
-    mailbox vendors send invoices to ('' until set), which forwards them to the app."""
+    """Who the invoices must be billed to: {name, uses_own_data, ap_email}. ap_email is the mailbox vendors send
+    invoices to ('' until set), which forwards them to the app."""
     store.ensure(db)
     with store.conn(db) as c:
-        row = c.execute("SELECT company_name, company_gstin, company_state, uses_own_data, ap_email FROM accounts "
-                        f"WHERE {_this_account(db)}").fetchone()
+        row = c.execute(f"SELECT company_name, uses_own_data, ap_email FROM accounts WHERE {_this_account(db)}"
+                        ).fetchone()
     if not row:   # a local file nobody has changed yet
-        return {"name": BUYER["name"], "gstin": BUYER["gstin"], "state_code": BUYER["state_code"],
-                "uses_own_data": False, "ap_email": ""}
-    return {"name": row["company_name"], "gstin": row["company_gstin"], "state_code": row["company_state"],
-            "uses_own_data": bool(row["uses_own_data"]), "ap_email": row["ap_email"] or ""}
+        return {"name": BUYER["name"], "uses_own_data": False, "ap_email": ""}
+    return {"name": row["company_name"], "uses_own_data": bool(row["uses_own_data"]), "ap_email": row["ap_email"] or ""}
 
 
-def set_company(db, name: str, gstin: str, ap_email: str = "") -> None:
+def set_company(db, name: str, ap_email: str = "") -> None:
     """Change the company the invoices are billed to, and its AP mailbox (optional). Raises ValueError with a
     message for the person."""
-    name, gstin = (name or "").strip(), re.sub(r"\s", "", gstin or "").upper()
+    name = (name or "").strip()
     ap_email = (ap_email or "").strip().lower()
     # a blank name would leave the checks and emails saying nothing about who is billed
     if not name:
         raise ValueError("Enter your company name.")
-    # a mistyped GSTIN would warn "not billed to us" on every invoice
-    if not gst.is_valid(gstin):
-        raise ValueError(f"{gstin or 'That'} is not a valid GSTIN (15 characters with a checksum). Check for typos.")
     # the forwarding steps name this mailbox: a typo would send the person to set up the wrong one
     if ap_email and not EMAIL.fullmatch(ap_email):
         raise ValueError(f"{ap_email} is not an email address. Check for typos.")
     store.ensure(db)
     with store.conn(db) as c:
-        _set_profile(c, db, name, gstin, gstin[:2])
+        _set_profile(c, db, name)
         c.execute(f"UPDATE accounts SET ap_email = ? WHERE {_this_account(db)}", (ap_email,))
 
 
-def _set_profile(c, db, name: str, gstin: str, state_code: str) -> None:
+def _set_profile(c, db, name: str) -> None:
     make_local_row(c, db)
-    c.execute(f"UPDATE accounts SET company_name = ?, company_gstin = ?, company_state = ? WHERE {_this_account(db)}",
-              (name, gstin, state_code))
+    c.execute(f"UPDATE accounts SET company_name = ? WHERE {_this_account(db)}", (name,))
 
 
 def make_local_row(c, db) -> None:
     """A local file gets its one accounts row the first time it is changed (Supabase makes it at sign-up)."""
     if not database.is_postgres(db):
-        c.execute("INSERT INTO accounts (id, company_name, company_gstin, company_state) VALUES (1, ?, ?, ?) "
-                  "ON CONFLICT (id) DO NOTHING", (BUYER["name"], BUYER["gstin"], BUYER["state_code"]))
+        c.execute("INSERT INTO accounts (id, company_name) VALUES (1, ?) ON CONFLICT (id) DO NOTHING",
+                  (BUYER["name"],))
 
 
 def _set_own_data(c, db, own: bool) -> None:
@@ -130,9 +124,9 @@ def _rows(text: str, file: str, required: tuple, optional: tuple, errors: list) 
 
 
 def _amount(text: str) -> float | None:
-    """1,20,000.50 or ₹120000.5 as a number; None if it isn't one."""
+    """120,000.50 or $120000.5 as a number; None if it isn't one."""
     try:
-        return float(re.sub(r"[,\s₹]|^Rs\.?", "", text))
+        return float(re.sub(r"[,\s$]", "", text))
     except ValueError:
         return None
 
@@ -142,18 +136,19 @@ def _check_vendors(rows: list[dict], errors: list) -> dict[str, dict]:
     for r in rows:
         at = f"{file} row {r['_row']}"
         for col in VENDOR_COLUMNS:
-            if not r[col]:
+            if not r[col] and col not in VENDOR_BLANK_OK:
                 errors.append(f"{at}, {col}: empty.")
-        r["gstin"], r["ifsc"] = r["gstin"].upper().replace(" ", ""), r["ifsc"].upper().replace(" ", "")
-        r["bank_account"] = r["bank_account"].replace(" ", "")
-        # the vendor check matches invoices on GSTIN: a wrong one sends every invoice from this supplier to review
-        if r["gstin"] and not gst.is_valid(r["gstin"]):
-            errors.append(f"{at}, gstin: {r['gstin']} is not a valid GSTIN.")
+        r["tax_id"] = r["tax_id"].replace(" ", "")
+        r["bank_account"], r["routing_number"] = r["bank_account"].replace(" ", ""), r["routing_number"].replace(" ", "")
+        r["state"] = r["state"].upper()
+        # the vendor check matches invoices on the EIN: a wrong one would hold every invoice from this supplier
+        if r["tax_id"] and not taxid.is_valid_ein(r["tax_id"]):
+            errors.append(f"{at}, tax_id: {r['tax_id']} is not a valid EIN (like 94-1234567).")
         # bank details are compared on every invoice to catch a changed account: they must be real ones
         if r["bank_account"] and not BANK_ACCOUNT.fullmatch(r["bank_account"]):
-            errors.append(f"{at}, bank_account: {r['bank_account']} should be 9 to 18 digits.")
-        if r["ifsc"] and not IFSC.fullmatch(r["ifsc"]):
-            errors.append(f"{at}, ifsc: {r['ifsc']} should look like HDFC0001234.")
+            errors.append(f"{at}, bank_account: {r['bank_account']} should be 6 to 17 digits.")
+        if r["routing_number"] and not taxid.is_valid_routing(r["routing_number"]):
+            errors.append(f"{at}, routing_number: {r['routing_number']} is not a valid 9-digit routing number.")
         if r["payment_terms_days"] and not r["payment_terms_days"].isdigit():
             errors.append(f"{at}, payment_terms_days: {r['payment_terms_days']} is not a whole number of days.")
         # two rows with one id would make the supplier ambiguous
@@ -182,7 +177,7 @@ def _check_pos(rows: list[dict], vendors: dict | None, errors: list) -> None:
             errors.append(f"{at}, vendor_id: {r['vendor_id']} is not in vendors.csv.")
         r["po_date_iso"] = to_date(r["po_date"])
         if r["po_date"] and not r["po_date_iso"]:
-            errors.append(f"{at}, po_date: {r['po_date']} is not a date (use 2026-12-01 or 01-12-2026).")
+            errors.append(f"{at}, po_date: {r['po_date']} is not a date (use 2026-12-01 or 12/01/2026).")
         # the amount check compares each invoice with what is left on the PO
         r["amount"] = _amount(r["amount_ex_tax"]) if r["amount_ex_tax"] else None
         if r["amount_ex_tax"] and (r["amount"] is None or r["amount"] <= 0):
@@ -216,10 +211,11 @@ def import_own_data(db, vendors_csv: str, pos_csv: str) -> list[str]:
     store.ensure(db)
     with store.conn(db) as c:
         _clear_workspace(c, db)
-        c.executemany("INSERT INTO vendors (vendor_id, vendor_name, gstin, city, state_code, bank_account, ifsc, "
-                      "approved, phone_on_file, payment_terms_days, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                      [(r["vendor_id"], r["vendor_name"], r["gstin"], r["city"], gst.state_code(r["gstin"]),
-                        r["bank_account"], r["ifsc"], "yes", r["phone_on_file"],
+        c.executemany("INSERT INTO vendors (vendor_id, vendor_name, tax_id, city, state, bank_account, "
+                      "routing_number, approved, phone_on_file, payment_terms_days, category) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                      [(r["vendor_id"], r["vendor_name"], r["tax_id"], r["city"], r["state"],
+                        r["bank_account"], r["routing_number"], "yes", r["phone_on_file"],
                         int(r["payment_terms_days"] or DEFAULT_TERMS_DAYS), r["category"]) for r in vendor_rows])
         c.executemany("INSERT INTO purchase_orders (po_number, vendor_id, po_date, description, amount_ex_tax, status) "
                       "VALUES (?, ?, ?, ?, ?, ?)",
@@ -230,11 +226,11 @@ def import_own_data(db, vendors_csv: str, pos_csv: str) -> list[str]:
 
 
 def use_demo_data(db) -> None:
-    """Go back to the demo company: its name and GSTIN (the sample invoices are billed to it), suppliers and POs."""
+    """Go back to the demo company: its name (the sample invoices are billed to it), suppliers and POs."""
     store.ensure(db)
     with store.conn(db) as c:
         _clear_workspace(c, db)
-        _set_profile(c, db, BUYER["name"], BUYER["gstin"], BUYER["state_code"])
+        _set_profile(c, db, BUYER["name"])
         _set_own_data(c, db, False)
     if not database.is_postgres(db):
         store.reset(db)   # a local file reloads the demo data from data/*.csv; Supabase shows its shared demo rows

@@ -66,28 +66,27 @@ def test_a_session_signs_in_its_own_account_only():
 
 def profile(account_id):
     with shared.connect() as c:
-        row = c.execute("SELECT company_name, company_gstin, company_state, uses_own_data FROM accounts WHERE id = ?",
-                        (account_id,)).fetchone()
-    return row["company_name"], row["company_gstin"], row["company_state"], bool(row["uses_own_data"])
+        row = c.execute("SELECT company_name, uses_own_data FROM accounts WHERE id = ?", (account_id,)).fetchone()
+    return row["company_name"], bool(row["uses_own_data"])
 
 
 def test_a_new_email_account_starts_blank_without_the_demo_company():
     account = accounts.password_account("auth-new", "new@example.com")
-    assert profile(account["id"]) == ("", "", "", True)
+    assert profile(account["id"]) == ("", True)
 
 
 def test_a_guest_who_signs_up_keeps_the_demo_company():
     guest, _ = accounts.create_guest()
     accounts.password_account("auth-guest", "guest@example.com", guest_id=guest["id"])
-    assert profile(guest["id"]) == ("Wide World Importers India Pvt Ltd", "29AAACW4127K1Z3", "29", False)
+    assert profile(guest["id"]) == ("Wide World Importers", False)
 
 
 def test_signing_in_again_keeps_the_company_the_account_set_up():
     account = accounts.password_account("auth-acme", "acme@example.com")
     with shared.connect() as c:
-        c.execute("UPDATE accounts SET company_name = 'Acme Traders Pvt Ltd' WHERE id = ?", (account["id"],))
+        c.execute("UPDATE accounts SET company_name = 'Acme Traders Inc' WHERE id = ?", (account["id"],))
     accounts.password_account("auth-acme", "acme@example.com")
-    assert profile(account["id"])[0] == "Acme Traders Pvt Ltd"
+    assert profile(account["id"])[0] == "Acme Traders Inc"
 
 
 def inbox_code(account_id):

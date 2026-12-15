@@ -30,16 +30,16 @@ from .ai import catalogue
 from .ai.base import AIQuotaError
 from .ai.reader import read_with_ai
 from .config import INVOICES, ROOT
-from .parse import norm_po
+from .parse import norm_po, same_company
 from .pipeline import run
 from .reader import read_pdf
 
 FIXTURES = ROOT / "fixtures"
 RULES_LABEL = "Rules + OCR (no AI)"
 RATE_LIMIT_WAITS = (15, 45)   # seconds to wait before each retry after a rate-limit error (free tiers)
-AMOUNT_SLACK = 1.0            # rupees
-FIELD_NAMES = ["vendor_name", "vendor_gstin", "buyer_gstin", "invoice_number", "invoice_date", "due_date",
-               "po_number", "subtotal", "tax_total", "total", "tax_inclusive", "bank_account", "ifsc",
+AMOUNT_SLACK = 0.05           # dollars
+FIELD_NAMES = ["vendor_name", "vendor_tax_id", "bill_to", "invoice_number", "invoice_date", "due_date",
+               "po_number", "subtotal", "tax_total", "total", "tax_inclusive", "bank_account", "routing_number",
                "bank_change_notice", "line_items"]
 AMOUNTS = {"subtotal", "tax_total", "total"}
 FLAGS = {"tax_inclusive", "bank_change_notice"}
@@ -71,7 +71,7 @@ def golden_fields(file: str) -> dict:
     f["po_number"] = f.pop("po_number_printed", None)
     for t in f["tax_lines"]:
         t["rate"] = t["rate"] / 100 if t.get("rate") is not None else None
-    f["vendor_gstin_repaired"] = False
+    f["vendor_tax_id_repaired"] = False
     f["source"] = "golden"
     return f
 
@@ -92,6 +92,8 @@ def _field_right(name: str, got, want) -> bool:
         return abs(float(got) - float(want)) <= AMOUNT_SLACK
     if name == "vendor_name":              # case and punctuation don't matter
         return _letters(got) == _letters(want)
+    if name == "bill_to":                  # the same company, however its legal ending is written
+        return same_company(got, want)
     if name == "po_number":
         return norm_po(got) == norm_po(want)
     return str(got).strip() == str(want).strip()   # identifiers and dates: exactly as printed

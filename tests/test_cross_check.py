@@ -4,18 +4,18 @@ from engine.pipeline import consensus_check
 
 
 def fields(**kw):
-    base = {"invoice_number": "ADC/2026/0004", "po_number": "PO-2026-1822", "subtotal": 169575.0, "total": 200098.5}
+    base = {"invoice_number": "ADC-2026-0004", "po_number": "PO-2026-1822", "subtotal": 1995.0, "total": 2294.25}
     base.update(kw)
     return base
 
 
 def test_values_written_differently_but_meaning_the_same_agree():
-    cross = compare(fields(), fields(invoice_number="ADC-2026-4", po_number="PO/2026/1822", total=200099.1))
+    cross = compare(fields(), fields(invoice_number="ADC/2026/4", po_number="PO/2026/1822", total=2294.29))   # within 5 cents
     assert cross.disagreements == [] and cross.unconfirmed == []
 
 
 def test_both_readers_have_different_values_is_a_disagreement():
-    cross = compare(fields(), fields(invoice_number="ADC/2026/0005", subtotal=159575.0))
+    cross = compare(fields(), fields(invoice_number="ADC-2026-0005", subtotal=1895.0))
     assert [d.split(":")[0] for d in cross.disagreements] == ["invoice number", "subtotal"]
     assert cross.unconfirmed == []
 

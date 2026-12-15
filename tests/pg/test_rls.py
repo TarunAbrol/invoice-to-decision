@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from engine import company_data, db, gst, inbox, mail, pg_seed, store
+from engine import company_data, db, inbox, mail, pg_seed, store
 
 DSN = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DSN, reason="TEST_DATABASE_URL not set")
@@ -74,9 +74,9 @@ def test_reset_clears_only_this_accounts_work(two_accounts):
 
 def test_an_account_changes_only_its_own_company_profile(two_accounts):
     a, b = two_accounts
-    company_data.set_company(a, "Acme Traders Pvt Ltd", "27AAACA1234B1Z" + gst.checksum_char("27AAACA1234B1Z"))
-    assert company_data.company(a)["name"] == "Acme Traders Pvt Ltd"
-    assert company_data.company(b)["name"] == "Wide World Importers India Pvt Ltd"
+    company_data.set_company(a, "Acme Traders Inc.")
+    assert company_data.company(a)["name"] == "Acme Traders Inc."
+    assert company_data.company(b)["name"] == "Wide World Importers"
     with db.connect(b) as c:
         assert c.execute("UPDATE accounts SET company_name = 'x' WHERE id = ?", (a.account_id,)).rowcount == 0
         assert c.execute("SELECT COUNT(*) AS n FROM accounts").fetchone()["n"] == 1     # only its own row
@@ -103,7 +103,7 @@ def test_an_import_stays_in_its_account(two_accounts):
 def _emailed_invoice() -> mail.ParsedEmail:
     from email.message import EmailMessage
     m = EmailMessage()
-    m["From"], m["To"], m["Subject"] = "Asha <asha@example.com>", "ap-inbox@example.com", "Invoice LIT/2026/0300"
+    m["From"], m["To"], m["Subject"] = "Asha <asha@example.com>", "ap-inbox@example.com", "Invoice LIT-2026-0300"
     m.set_content("Invoice attached.")
     m.add_attachment(b"%PDF-1.4 an invoice", maintype="application", subtype="pdf", filename="invoice.pdf")
     return mail.parse_email(m.as_bytes())

@@ -28,12 +28,12 @@ def checks_by_id(result):
 # ---------- the schema ----------
 def test_invoice_fields_normalises_loose_values():
     f = InvoiceFields.model_validate({
-        "total": "1,20,000", "subtotal": "Rs. 1,00,000.00", "invoice_date": "04/12/2026",
-        "tax_lines": [{"type": "CGST", "rate": 9, "amount": "9,000"}], "vendor_gstin": "29 AAECA 7731B1ZW",
+        "total": "$1,150.00", "subtotal": "USD 1,000.00", "invoice_date": "12/04/2026",
+        "tax_lines": [{"type": "Sales tax", "rate": 15, "amount": "$150"}], "vendor_tax_id": "94 - 3187265",
         "po_number": "N/A", "tax_inclusive": False, "bank_change_notice": False, "line_items": []})
-    assert (f.total, f.subtotal, f.invoice_date) == (120000.0, 100000.0, "2026-12-04")
-    assert (f.tax_lines[0].rate, f.tax_lines[0].amount) == (0.09, 9000.0)
-    assert f.vendor_gstin == "29AAECA7731B1ZW"
+    assert (f.total, f.subtotal, f.invoice_date) == (1150.0, 1000.0, "2026-12-04")
+    assert (f.tax_lines[0].rate, f.tax_lines[0].amount) == (0.15, 150.0)
+    assert f.vendor_tax_id == "94-3187265"
     assert f.po_number is None
 
 
@@ -77,7 +77,7 @@ def test_image_models_get_at_most_two_small_pages(fake_model):
 def test_invalid_output_gets_one_repair_request(fake_model):
     fake_model["replies"] = ["this is not json", valid_json()]
     result = read_with_ai("fake", pdf(INVOICE_01), [], "")
-    assert result.fields.invoice_number == "LIT/2026/0203"
+    assert result.fields.invoice_number == "LIT-2026-0278"
     reader = fake_model["readers"][0]
     assert len(reader.requests) == 2
     assert reader.repair_notes[1].startswith("Your output failed validation:")

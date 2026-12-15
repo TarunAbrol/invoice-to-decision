@@ -7,7 +7,7 @@ from engine.reader import read_pdf
 from conftest import GOLDEN, golden, pdf
 
 CORE_TEXT = [f for f, g in GOLDEN.items() if g["set"] == "core" and not g["scanned"]]
-EXACT = ["invoice_number", "invoice_date", "due_date", "vendor_gstin", "buyer_gstin", "bank_account", "ifsc",
+EXACT = ["invoice_number", "invoice_date", "due_date", "vendor_tax_id", "bill_to", "bank_account", "routing_number",
          "tax_inclusive", "bank_change_notice"]
 MONEY = ["subtotal", "tax_total", "total"]
 
@@ -29,6 +29,6 @@ def test_rules_reader_matches_golden(file):
     for k in EXACT:
         assert got[k] == want[k], f"{file}: {k}"
     for k in MONEY:
-        assert abs(got[k] - want[k]) <= 1, f"{file}: {k}"
+        assert abs(got[k] - want[k]) <= 0.05, f"{file}: {k}"   # to the cent, with rounding slack
     assert norm_po(got["po_number"]) == norm_po(want["po_number"]), file
     assert len(got["line_items"]) == len(want["line_items"]), file

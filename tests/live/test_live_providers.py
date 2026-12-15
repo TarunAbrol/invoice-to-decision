@@ -8,6 +8,7 @@ import pytest
 from engine.ai import catalogue
 from engine.ai.reader import read_with_ai
 from engine.extract import fields_from_ai, norm_po
+from engine.parse import same_company
 from engine.reader import read_pdf
 
 from conftest import golden, pdf
@@ -25,8 +26,9 @@ def test_model_reads_key_fields(spec, file):
     rd = read_pdf(data)
     got = fields_from_ai(read_with_ai(spec.id, data, rd.images, rd.text, fresh=True).fields)
     want = golden(file)
-    for key in ("invoice_number", "vendor_gstin", "buyer_gstin", "invoice_date"):
+    for key in ("invoice_number", "vendor_tax_id", "invoice_date"):
         assert got[key] == want[key], f"{spec.id} {file}: {key}"
+    assert same_company(got["bill_to"], want["bill_to"]), f"{spec.id} {file}: bill_to"
     assert norm_po(got["po_number"]) == norm_po(want["po_number"]), f"{spec.id} {file}: po_number"
     for key in ("subtotal", "total"):
         assert abs((got[key] or 0) - want[key]) <= 1, f"{spec.id} {file}: {key}"

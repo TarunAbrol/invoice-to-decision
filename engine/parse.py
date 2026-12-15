@@ -1,14 +1,19 @@
 """Small parsers shared by the readers: amounts, dates, and the normalised forms used to compare identifiers."""
 from __future__ import annotations
 
+import difflib
 import re
 from datetime import datetime
+
+# Words that say what kind of company it is, not which one: "Contoso, Ltd." and "Contoso Ltd" are one supplier.
+LEGAL_ENDINGS = {"inc", "incorporated", "llc", "ltd", "limited", "corp", "corporation", "co", "company", "plc",
+                 "lp", "llp"}
 
 
 def to_amount(s: str | None) -> float | None:
     if s is None:
         return None
-    s = s.replace(",", "").replace(" ", "")
+    s = re.sub(r"^(?:US)?\$", "", s.replace(",", "").replace(" ", ""), flags=re.I)  # $3,100.00 and US$12.50
     try:
         return round(float(s), 2)
     except ValueError:
@@ -19,7 +24,9 @@ def to_date(s: str | None) -> str | None:
     if not s:
         return None
     s = s.strip().replace(",", "")
-    for fmt in ("%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y", "%d-%m-%y", "%d/%m/%y", "%d %b %Y", "%d %B %Y", "%Y-%m-%d"):
+    # US invoices are month-first: 12/04/2026 is 4 December 2026
+    for fmt in ("%m/%d/%Y", "%m-%d-%Y", "%m.%d.%Y", "%m/%d/%y", "%m-%d-%y", "%b %d %Y", "%B %d %Y", "%d %b %Y",
+                "%d %B %Y", "%Y-%m-%d"):
         try:
             return datetime.strptime(s, fmt).date().isoformat()
         except ValueError:
@@ -43,3 +50,17 @@ def norm_po(s: str | None) -> str | None:
     if m and "PO" in s.upper():
         return f"PO-{m.group(1)}-{int(m.group(2)):04d}"
     return s.upper().strip()
+
+
+def company_key(name: str | None) -> str:
+    """A company name for comparing: lower case, no punctuation, no legal ending (Inc, Ltd, Corp...)."""
+    words = re.findall(r"[a-z0-9]+", (name or "").lower().replace("&", " and "))
+    while words and words[-1] in LEGAL_ENDINGS:
+        words.pop()
+    return " ".join(words)
+
+
+def same_company(a: str | None, b: str | None) -> bool:
+    """True when two names are the same company, allowing a misread letter or two (0.9 similar or more)."""
+    ka, kb = company_key(a), company_key(b)
+    return bool(ka and kb) and difflib.SequenceMatcher(None, ka, kb).ratio() >= 0.9

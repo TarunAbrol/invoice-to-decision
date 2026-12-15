@@ -18,11 +18,12 @@ MAX_AI_MODELS = 3
 RULES_LABEL = "Rules + OCR"
 
 # (field key, label used in the table and in "Models disagree on: ...")
-COMPARE_FIELDS = [("vendor_gstin", "vendor GSTIN"), ("invoice_number", "invoice number"),
+COMPARE_FIELDS = [("vendor_tax_id", "vendor EIN"), ("invoice_number", "invoice number"),
                   ("invoice_date", "invoice date"), ("po_number", "PO"), ("subtotal", "subtotal"),
-                  ("tax_total", "GST"), ("total", "total"), ("bank_account", "bank account"), ("ifsc", "IFSC")]
+                  ("tax_total", "sales tax"), ("total", "total"), ("bank_account", "bank account"),
+                  ("routing_number", "routing number")]
 AMOUNT_FIELDS = {"subtotal", "tax_total", "total"}
-AMOUNT_SLACK = 1.0   # rupees: paise rounding is not a disagreement
+AMOUNT_SLACK = 0.05  # dollars: cents rounding is not a disagreement
 
 
 def _label(model_id: str | None) -> str:

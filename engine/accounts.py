@@ -53,8 +53,8 @@ def password_account(auth_user_id: str, email: str, guest_id: str | None = None)
                 return upgraded
         # uses_own_data hides the demo rows from the start; signing in again changes nothing but last_seen_at
         account = c.execute(f"INSERT INTO accounts (kind, auth_user_id, email, display_name, created_at, last_seen_at, "
-                         f"company_name, company_gstin, company_state, uses_own_data) "
-                         f"VALUES ('password', ?, ?, ?, ?, ?, '', '', '', TRUE) ON CONFLICT (auth_user_id) DO UPDATE SET "
+                         f"company_name, uses_own_data) "
+                         f"VALUES ('password', ?, ?, ?, ?, ?, '', TRUE) ON CONFLICT (auth_user_id) DO UPDATE SET "
                          f"last_seen_at = excluded.last_seen_at RETURNING {ACCOUNT_COLUMNS}",
                          (auth_user_id, email, email, now, now)).fetchone()
         _give_inbox_alias(c, account["id"], email)

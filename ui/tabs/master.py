@@ -21,8 +21,8 @@ def render(db: Path) -> None:
             st.info("No suppliers yet. Import yours in Settings.", icon=":material/upload_file:")
         else:
             st.dataframe(pd.DataFrame(vendors), hide_index=True, width="stretch", column_config={
-                "vendor_id": "ID", "vendor_name": "Vendor", "gstin": "GSTIN", "city": "City", "state_code": "State",
-                "bank_account": "Bank account", "ifsc": "IFSC", "approved": "Approved", "phone_on_file": "Phone on file",
+                "vendor_id": "ID", "vendor_name": "Vendor", "tax_id": "EIN", "city": "City", "state": "State",
+                "bank_account": "Bank account", "routing_number": "Routing number", "approved": "Approved", "phone_on_file": "Phone on file",
                 "payment_terms_days": st.column_config.NumberColumn("Terms (days)", format="%d")})
     with po_tab, st.container(key="card-master-pos"):
         card_title("Purchase orders")
@@ -35,10 +35,10 @@ def render(db: Path) -> None:
             po["billed_share"] = (po["invoiced_to_date"] / po["amount_ex_tax"]).clip(upper=1.0)
             st.dataframe(po, hide_index=True, width="stretch", column_config={
                 "po_number": "PO", "vendor_id": "Vendor", "po_date": "Date", "description": "Description",
-                "amount_ex_tax": st.column_config.NumberColumn("PO value (₹)", format="localized"),
+                "amount_ex_tax": st.column_config.NumberColumn("PO value ($)", format="dollar"),
                 "status": "Status",
-                "invoiced_to_date": st.column_config.NumberColumn("Billed (₹)", format="localized"),
-                "remaining": st.column_config.NumberColumn("Remaining (₹)", format="localized"),
+                "invoiced_to_date": st.column_config.NumberColumn("Billed ($)", format="dollar"),
+                "remaining": st.column_config.NumberColumn("Remaining ($)", format="dollar"),
                 "billed_share": st.column_config.ProgressColumn("Billed", format="percent", min_value=0, max_value=1)})
     with ledger_tab, st.container(key="card-master-ledger"):
         card_title("AP ledger (approved and paid)")
@@ -49,7 +49,7 @@ def render(db: Path) -> None:
             st.dataframe(pd.DataFrame(ledger), hide_index=True, width="stretch", column_config={
                 "id": st.column_config.NumberColumn("#", format="%d", width="small"), "vendor_id": "Vendor",
                 "invoice_number": "Invoice no.", "invoice_date": "Date", "po_number": "PO",
-                "subtotal": st.column_config.NumberColumn("Taxable (₹)", format="localized"),
-                "tax": st.column_config.NumberColumn("GST (₹)", format="localized"),
-                "total": st.column_config.NumberColumn("Total (₹)", format="localized"),
+                "subtotal": st.column_config.NumberColumn("Subtotal ($)", format="dollar"),
+                "tax": st.column_config.NumberColumn("Sales tax ($)", format="dollar"),
+                "total": st.column_config.NumberColumn("Total ($)", format="dollar"),
                 "status": "Status", "note": "Note", "source_run": st.column_config.NumberColumn("Run", format="%d")})

@@ -6,8 +6,9 @@ https://github.com/microsoft/sql-server-samples).
 
 - `source/` holds the purchasing tables decoded from that file by `tools/wwi_bacpac.py`, unchanged except that
   long free-text and binary columns (photos, comments, map points) are left out.
-- `tools/build_wwi_data.py` adapts them for India into the app's demo dataset (`data/*.csv`): rupees instead of
-  dollars, 18% GST, Indian states, GSTINs and IFSC codes, and dates moved to 2026. Every company in it is fictional.
+- `tools/build_wwi_data.py` turns them into the app's demo dataset (`data/*.csv`): WWI's own suppliers, US dollar
+  amounts and 15% sales tax, with made-up EINs and bank routing numbers and dates moved to 2026. Every company in
+  it is fictional.
 
 The sample is published under the MIT licence:
 

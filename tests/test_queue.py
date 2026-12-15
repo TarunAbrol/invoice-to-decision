@@ -160,7 +160,7 @@ def test_the_same_invoice_cant_be_released_twice_from_the_queue(fresh_db):
     with pytest.raises(ValueError, match="already in the ledger"):
         queue.resolve(fresh_db, second["run_id"], "release", "Called the vendor on the master number",
                       confirmed_call=True)
-    assert len(ledger_rows_for(fresh_db, "NEC/2026/0004")) == 1             # paid once
+    assert len(ledger_rows_for(fresh_db, "NEC-2026-0004")) == 1             # paid once
     assert item(fresh_db, second["run_id"])["resolutions"] == []            # still open: reject it as a duplicate
 
 

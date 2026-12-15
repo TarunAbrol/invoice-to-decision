@@ -17,7 +17,7 @@ from engine.config import INVOICES, Policy
 from engine.reader import file_sha256
 
 from ..assist_panel import ai_draft, po_suggestion
-from ..components import decision_card, empty_state, esc, first_page_image, inr, nice_date
+from ..components import decision_card, empty_state, esc, first_page_image, usd, nice_date
 from ..picker import selected_model_id
 from ..theme import DECISION_STYLE
 
@@ -84,8 +84,8 @@ def _form(db: Path, item: dict, suggestion: dict | None, policy: Policy) -> None
                           format_func=lambda a: queue.ACTION_LABELS[a])
         over = queue.over_billing(item["result"])
         if over:
-            st.caption(f"Approve partial approves only the {inr(over['data']['remaining'])} left on the PO; "
-                       f"the {inr(over['data']['over_by'])} excess stays unpaid.")
+            st.caption(f"Approve partial approves only the {usd(over['data']['remaining'])} left on the PO; "
+                       f"the {usd(over['data']['over_by'])} excess stays unpaid.")
         if suggestion:
             st.caption(f"Accept suggestion re-runs the PO and amount checks with {suggestion['po_number']} and "
                        "approves only if they all pass.")
@@ -120,7 +120,7 @@ def render(db: Path, policy: Policy) -> None:
     for item in items:
         style = DECISION_STYLE[item["decision"]]
         title = (f"{style['label']} · #{item['run_id']} · {item['vendor'] or 'Unknown vendor'} · "
-                 f"{item['invoice_number'] or 'no invoice number'} · {inr(item['total'])}")
+                 f"{item['invoice_number'] or 'no invoice number'} · {usd(item['total'])}")
         with st.expander(title, icon=f":material/{ICONS[item['decision']]}:"):
             left, right = st.columns([0.68, 0.32], gap="medium")
             with left:

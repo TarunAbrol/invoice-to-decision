@@ -21,7 +21,7 @@ from .base import AILimitError, AIQuotaError, AIReadError, AIRequest, ModelSpec,
 
 AI_DRAFT_LABEL = "AI draft: review before sending"
 DISCARDED_NOTE = "AI draft discarded: it mentioned details not in the invoice."
-AMOUNT_SLACK = 1.0      # rupees: a draft may round an amount, not change it
+AMOUNT_SLACK = 1.0      # dollars: a draft may round an amount, not change it
 
 # What the email must ask the vendor for, by why the invoice needs the vendor (vendor_reason).
 ASKS = {
@@ -45,7 +45,7 @@ EMAIL_PROMPT = """You write short, polite emails from the accounts-payable team 
 
 Write one email to {vendor} about the invoice described in the facts below. {ask}
 Use only these facts. Do not invent amounts, invoice numbers, PO numbers, dates, names or deadlines. Write any
-amount exactly as the facts write it (for example Rs 1,60,000). Keep it under 150 words, in plain English,
+amount exactly as the facts write it (for example $1,600.00). Keep it under 150 words, in plain English,
 and end with "Thanks," and "Accounts Payable, {company}" on separate lines.
 
 Return JSON with "subject" and "body".
@@ -58,7 +58,7 @@ PO_PROMPT = """An invoice from {vendor} could not be matched to one of our purch
 invoice's line items and amounts, and this vendor's open purchase orders with what is left on each.
 
 Name the purchase order this invoice most likely bills against, or "none" if nothing fits. A PO fits only if
-the invoice's amount before GST is no more than what is left on it. Give a one-sentence reason a reviewer can
+the invoice's amount before sales tax is no more than what is left on it. Give a one-sentence reason a reviewer can
 check (for example: same glass-partition work; amount equals the PO balance).
 
 Return JSON with "po_number" (exactly as listed, or "none") and "reason".
@@ -74,7 +74,7 @@ Open purchase orders:
 # ---------------- which invoices need the vendor ----------------
 def vendor_reason(result: dict) -> str | None:
     """Why this invoice needs an email to the vendor, or None if it doesn't (approved, on hold, or a problem
-    on our side such as a missing GSTIN of ours). REJECT: duplicate | correction. REVIEW: over_billing |
+    on our side such as our name missing from the invoice). REJECT: duplicate | correction. REVIEW: over_billing |
     missing_number | po_unclear."""
     decision = result.get("decision")
     flagged = [c for c in result.get("checks", []) if c["action"] == decision]
@@ -94,7 +94,7 @@ def vendor_reason(result: dict) -> str | None:
 def email_facts(result: dict) -> dict:
     """Everything the email may mention, and nothing else. Amounts are written as the email should write them."""
     f = result.get("fields") or {}
-    amounts = {"subtotal": f.get("subtotal"), "gst": f.get("tax_total"), "total": f.get("total")}
+    amounts = {"subtotal": f.get("subtotal"), "sales_tax": f.get("tax_total"), "total": f.get("total")}
     over = rules.over_billing(result)
     if over:
         amounts.update(over_by=over["data"]["over_by"], left_on_po=over["data"]["remaining"])
@@ -104,7 +104,7 @@ def email_facts(result: dict) -> dict:
         "invoice_number": f.get("invoice_number"),
         "invoice_date": f.get("invoice_date"),
         "po_number": result.get("po_matched"),
-        "amounts": {name: rules.rs(value) for name, value in amounts.items() if value is not None},
+        "amounts": {name: rules.usd(value) for name, value in amounts.items() if value is not None},
         "issues": [c["message"] for c in result.get("checks", []) if c["action"] == result.get("decision")],
         "ask": ASKS[vendor_reason(result) or "correction"],
     }
@@ -119,7 +119,7 @@ def template_email(result: dict) -> str:
     inv = facts["invoice_number"] or f"your invoice dated {date}"
     if reason == "over_billing":
         subject = f"{inv}: amount is over the PO balance"
-        body = (f"{inv} bills {a.get('subtotal')} before GST against {po}, but only {a.get('left_on_po')} is left on "
+        body = (f"{inv} bills {a.get('subtotal')} before sales tax against {po}, but only {a.get('left_on_po')} is left on "
                 f"that PO, so it is over by {a.get('over_by')}. Please re-issue the invoice within the PO balance, or "
                 "let us know if our procurement team has agreed a PO amendment.")
     elif reason == "missing_number":
@@ -140,11 +140,11 @@ def template_email(result: dict) -> str:
 
 
 # ---------------- the fact check ----------------
-# A rupee amount: Rs, Rs., INR or the rupee sign before a number; or a number with digit-group commas or two
-# decimals; or a number followed by "rupees" or "/-".
-AMOUNT = re.compile(r"(?:₹|\bRs\.?|\bINR)\s*(?P<marked>\d[\d,]*(?:\.\d+)?)"
-                    r"|(?<![\w/.,-])(?P<plain>\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+\.\d{2})(?![\w/-])"
-                    r"|(?<![\w/.,-])(?P<word>\d+)\s*(?:rupees|/-)", re.I)
+# A dollar amount: $, US$ or USD before a number; or a number with digit-group commas or two decimals; or a
+# number followed by "dollars".
+AMOUNT = re.compile(r"(?:\$|\bUS\$|\bUSD)\s*(?P<marked>\d[\d,]*(?:\.\d+)?)"
+                    r"|(?<![\w/.,-])(?P<plain>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d{2})(?![\w/-])"
+                    r"|(?<![\w/.,-])(?P<word>\d+)\s*(?:dollars)", re.I)
 # A word made of letters, digits, - and / (invoice and PO numbers such as NEC/2026/0003 or CON/DN/2026-27/0001)
 WORD = re.compile(r"(?<![\w/-])[A-Za-z0-9]+(?:[-/][A-Za-z0-9]+)*(?![\w/-])")
 # A PO number written with a space: "PO 2026/0015", "PO No. 2026-15"
@@ -157,7 +157,7 @@ YEAR = re.compile(r"(?:19|20)\d{2}")
 
 
 def _amounts(text: str) -> list[tuple[str, float]]:
-    """(as written, value) for each rupee amount in the text, in order."""
+    """(as written, value) for each dollar amount in the text, in order."""
     found = []
     for m in AMOUNT.finditer(text):
         digits = (m.group("marked") or m.group("plain") or m.group("word")).replace(",", "")
@@ -304,15 +304,15 @@ def _parse_po(reply) -> dict:
 
 def _invoice_summary(fields: dict) -> dict:
     return {"invoice_number": fields.get("invoice_number"), "invoice_date": fields.get("invoice_date"),
-            "line_items": [{"description": i.get("description"), "amount": rules.rs(i.get("amount"))}
+            "line_items": [{"description": i.get("description"), "amount": rules.usd(i.get("amount"))}
                            for i in fields.get("line_items") or []],
-            "amount_before_gst": rules.rs(fields.get("subtotal")), "gst": rules.rs(fields.get("tax_total")),
-            "total": rules.rs(fields.get("total"))}
+            "amount_before_tax": rules.usd(fields.get("subtotal")), "sales_tax": rules.usd(fields.get("tax_total")),
+            "total": rules.usd(fields.get("total"))}
 
 
 def _po_summary(po: dict) -> dict:
     return {"po_number": po["po_number"], "description": po["description"],
-            "left_on_po": rules.rs(po["amount_ex_tax"] - po["invoiced_to_date"])}
+            "left_on_po": rules.usd(po["amount_ex_tax"] - po["invoiced_to_date"])}
 
 
 def suggest_po(model_id: str, fields: dict, vendor: dict, open_pos: list[dict],

@@ -20,7 +20,7 @@ digraph {
   edge [color="#98a2b3", arrowsize=0.6];
   read [label="1. Read document\\ntext layer; OCR for scanned pages"];
   extract [label="2. Extract fields\\nAI reader (optional) + rules reader"];
-  validate [label="3. Validate invoice\\narithmetic, GST, GSTIN, dates"];
+  validate [label="3. Validate invoice\\narithmetic, sales tax, EIN, dates"];
   vendor [label="4. Verify vendor & bank\\nagainst the vendor master"];
   dup [label="5. Check duplicates\\nagainst the AP ledger"];
   po [label="6. Match purchase order\\nPO balance and tolerance"];
@@ -47,23 +47,23 @@ RULES = {
     ],
     "Validate invoice": [
         ("Required fields", "Invoice number, date, total and the vendor's identity are present.", "REVIEW"),
-        ("Vendor GSTIN", "The GSTIN has a valid format and checksum (a typo, misread or fake fails).", "REVIEW"),
-        ("Billed to us", "Our GSTIN is on the invoice, or input tax credit could be lost.", "REVIEW"),
+        ("Vendor EIN", "The EIN, when printed, has a valid format and IRS prefix (a typo, misread or fake "
+                       "fails).", "REVIEW"),
+        ("Billed to us", "Our company is the customer on the invoice, not someone else.", "REVIEW"),
         ("Line items add up", "The lines sum to the subtotal.", UNCERTAIN_READ),
-        ("GST amount", "GST is 18% of the subtotal.", UNCERTAIN_READ),
-        ("Total adds up", "Subtotal plus GST equals the total.", UNCERTAIN_READ),
-        ("GST type", "CGST + SGST within our state, IGST from another state.", "REVIEW"),
+        ("Sales tax", "Sales tax is 15% of the subtotal.", UNCERTAIN_READ),
+        ("Total adds up", "Subtotal plus sales tax equals the total.", UNCERTAIN_READ),
         ("Invoice date", "Not in the future and not older than the policy allows.", "REVIEW"),
     ],
     "Verify vendor & bank": [
-        ("Known vendor", "The GSTIN is in the vendor master. A known name with a different GSTIN is "
-                         "possible impersonation.", "REVIEW, or HOLD for impersonation"),
+        ("Known vendor", "The EIN is in the vendor master, or (with no EIN printed) the name is. A known "
+                         "name with a different EIN is possible impersonation.", "REVIEW, or HOLD for impersonation"),
         ("Approved vendor", "The vendor is approved for payment.", "REVIEW"),
-        ("Bank details", "The bank account and IFSC match the vendor master.", "HOLD"),
+        ("Bank details", "The bank account and routing number match the vendor master.", "HOLD"),
     ],
     "Check duplicates": [
         ("Duplicate check", "No earlier invoice from this vendor with the same number written any way "
-                            "(LIT-2026-179 = LIT/2026/0179).", "REJECT"),
+                            "(LIT-2026-179 = LIT-2026-0179).", "REJECT"),
         ("Possible re-billing", "No earlier invoice with the same amount within a few days.", "REVIEW"),
     ],
     "Match purchase order": [
@@ -148,4 +148,4 @@ def render() -> None:
         for stage, checks in RULES.items():
             st.markdown(f'<div class="itd-section">{esc(stage)}</div>', unsafe_allow_html=True)
             st.markdown(_rules_html(checks), unsafe_allow_html=True)
-    st.caption("Sample data: Microsoft Wide World Importers (MIT licence), adapted for India.")
+    st.caption("Sample data: Microsoft Wide World Importers (MIT licence).")

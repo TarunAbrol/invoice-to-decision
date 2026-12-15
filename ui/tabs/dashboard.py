@@ -11,7 +11,7 @@ import streamlit as st
 from engine import kpis, queue, store
 from engine.ai.catalogue import format_usd
 
-from ..components import ai_read_panel, card_title, decision_card, empty_state, inr, stepper_html
+from ..components import ai_read_panel, card_title, decision_card, empty_state, usd, stepper_html
 from ..theme import DECISION_COLORS, DECISION_ORDER, DECISION_STYLE
 
 
@@ -34,7 +34,7 @@ def _runs_table(frame: pd.DataFrame) -> None:
         "id": st.column_config.NumberColumn("Run", format="#%d", width="small"),
         "started_at": st.column_config.DatetimeColumn("Processed", format="D MMM, HH:mm"),
         "file_name": "File", "decision": "Decision", "vendor": "Vendor", "invoice_number": "Invoice no.",
-        "total": st.column_config.NumberColumn("Total (₹)", format="localized"),
+        "total": st.column_config.NumberColumn("Total ($)", format="dollar"),
         "po_number": "PO", "duration_ms": st.column_config.NumberColumn("Time (ms)", format="%d"),
         "headline": "Summary"})
 
@@ -46,9 +46,9 @@ def _resolutions(db: Path, run_id: int) -> None:
         return
     st.markdown('<div class="itd-section">Work queue actions</div>', unsafe_allow_html=True)
     table = pd.DataFrame([{"When": r["created_at"].replace("T", " "), "Action": queue.ACTION_LABELS[r["action"]],
-                           "Reason": r["reason"], "Amount (₹)": r["amount"]} for r in rows])
+                           "Reason": r["reason"], "Amount ($)": r["amount"]} for r in rows])
     st.dataframe(table, hide_index=True, width="stretch", column_config={
-        "Amount (₹)": st.column_config.NumberColumn(format="localized")})
+        "Amount ($)": st.column_config.NumberColumn(format="dollar")})
 
 
 def _time_saved(hours: float) -> str:
@@ -57,7 +57,7 @@ def _time_saved(hours: float) -> str:
 
 
 def _kpi_cards(k: dict, minutes_per_invoice: float) -> None:
-    """Two rows of four: volume and time first, then rupee values and AI cost."""
+    """Two rows of four: volume and time first, then dollar values and AI cost."""
     pct = "—" if k["auto_approved_pct"] is None else f"{k['auto_approved_pct']:.0%}"
     top = st.columns(4)
     top[0].metric("Invoices processed", k["processed"], border=True)
@@ -69,11 +69,11 @@ def _kpi_cards(k: dict, minutes_per_invoice: float) -> None:
                   help=f"Estimate: {k['auto_approved']} auto-approved invoices × {minutes_per_invoice:g} minutes a "
                        f"person would spend on each. The minutes are an assumption; change them in the sidebar.")
     bottom = st.columns(4)
-    bottom[0].metric("Value approved", inr(k["approved_value"]), border=True,
+    bottom[0].metric("Value approved", usd(k["approved_value"]), border=True,
                      help="Approved by the rules, plus what people approved in the work queue.")
-    bottom[1].metric("Blocked by HOLD", inr(k["blocked_by_hold"]), border=True,
+    bottom[1].metric("Blocked by HOLD", usd(k["blocked_by_hold"]), border=True,
                      help="Invoices on hold for a fraud signal and not released.")
-    bottom[2].metric("Duplicates prevented", inr(k["duplicates_prevented"]), border=True,
+    bottom[2].metric("Duplicates prevented", usd(k["duplicates_prevented"]), border=True,
                      help="Invoices rejected because they were already in the AP ledger.")
     bottom[3].metric("AI spend", format_usd(k["ai_spend_usd"]), border=True,
                      help="What the AI reads in this workspace cost. Cached re-reads are free.")
