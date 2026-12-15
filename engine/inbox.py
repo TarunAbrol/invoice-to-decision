@@ -34,12 +34,13 @@ log = logging.getLogger(__name__)
 
 
 def code(db) -> str:
-    """The workspace's code on the mailbox: readable for an email account (asha), 12 random hex characters
-    for a guest or a local file. Supabase makes it with the account; a local file makes it here."""
+    """The company's code on the mailbox: 12 random hex characters until the company is named in Settings, then
+    its readable form (acme-traders). Supabase makes it with the company; a local file makes it here."""
     store.ensure(db)
     with store.conn(db) as c:
         if database.is_postgres(db):
-            return c.execute("SELECT inbox_code FROM accounts WHERE id = auth.uid()").fetchone()["inbox_code"]
+            return c.execute("SELECT inbox_code FROM companies WHERE id = goodinvoice.my_company()"
+                             ).fetchone()["inbox_code"]
         company_data.make_local_row(c, db)
         row = c.execute("SELECT inbox_code FROM accounts WHERE id = 1").fetchone()
         if row["inbox_code"]:

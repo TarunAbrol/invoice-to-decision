@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from . import db as database
 from . import shared
 
 ROLES = ("admin", "clerk")
@@ -48,6 +49,11 @@ class Actor:
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def who(db) -> str:
+    """The name to record for something done on this workspace: the signed-in person, or You in a local file."""
+    return (db.name if isinstance(db, database.Tenant) else "") or "You"
 
 
 # ---------------- belonging to a company ----------------

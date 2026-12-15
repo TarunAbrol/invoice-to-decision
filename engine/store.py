@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS resolutions (
   id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER, action TEXT, reason TEXT, amount REAL, created_at TEXT);
 CREATE TABLE IF NOT EXISTS accounts (
   id INTEGER PRIMARY KEY CHECK (id = 1), company_name TEXT,
-  uses_own_data INTEGER NOT NULL DEFAULT 0, inbox_code TEXT, ap_email TEXT NOT NULL DEFAULT '');
+  uses_own_data INTEGER NOT NULL DEFAULT 0, inbox_code TEXT, ap_email TEXT NOT NULL DEFAULT '',
+  updated_by TEXT, updated_at TEXT);
 CREATE TABLE IF NOT EXISTS inbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT, message_id TEXT NOT NULL, part_no INTEGER NOT NULL, received_at TEXT,
   sender TEXT, subject TEXT, body TEXT, file_name TEXT, pdf BLOB, file_hash TEXT, note TEXT, po_refs TEXT,
@@ -61,7 +62,8 @@ BILLED_STATUSES = ("Approved", "Approved (partial)", "Paid")
 QUEUED_DECISIONS = ("REVIEW", "HOLD", "REJECT")
 # Columns added after the first release, so workspaces created earlier are upgraded in place.
 ADDED_COLUMNS = {"runs": {"queue_status": "TEXT DEFAULT 'none'"},
-                 "accounts": {"inbox_code": "TEXT", "ap_email": "TEXT NOT NULL DEFAULT ''"}}
+                 "accounts": {"inbox_code": "TEXT", "ap_email": "TEXT NOT NULL DEFAULT ''", "updated_by": "TEXT",
+                              "updated_at": "TEXT"}}
 
 
 def conn(db):
@@ -87,8 +89,8 @@ def reset(db: Path):
     file on the demo company is wiped and reloaded from CSV instead (also how a new file is made)."""
     if database.is_postgres(db):
         with conn(db) as c:
-            c.execute("DELETE FROM ledger WHERE tenant_id = auth.uid() AND source_run IS NOT NULL")
-            c.execute("DELETE FROM runs WHERE tenant_id = auth.uid()")
+            c.execute("DELETE FROM ledger WHERE tenant_id = goodinvoice.my_company() AND source_run IS NOT NULL")
+            c.execute("DELETE FROM runs WHERE tenant_id = goodinvoice.my_company()")
         return
     with conn(db) as c:
         c.executescript(SCHEMA)

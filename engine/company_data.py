@@ -1,8 +1,9 @@
 """Your company and your own data.
 
 Every workspace starts on the demo company (Wide World Importers) and its suppliers and purchase orders.
-An account can set its own company name (invoices must then be billed to that name), and replace the demo
-suppliers and POs with its own from two CSV files. Going back to the demo restores the demo data.
+A company can set its own name (invoices must then be billed to that name), and replace the demo suppliers and
+POs with its own from two CSV files. Going back to the demo restores the demo data. In Supabase the profile is the
+person's company (teams.py); a local file keeps it in its one accounts row. Each change records who made it.
 
 Switching data starts a clean workspace: processed invoices, the work queue and the ledger refer to the old
 suppliers, so they are cleared with them. Nothing is changed unless both files pass every check.
@@ -12,9 +13,11 @@ from __future__ import annotations
 import csv
 import io
 import re
+import unicodedata
+from datetime import datetime, timezone
 
 from . import db as database
-from . import store, taxid
+from . import shared, store, taxid, teams
 from .config import BUYER
 from .parse import norm_po, to_date
 
@@ -36,24 +39,32 @@ MAX_ROWS = 20_000            # per file: keeps an import quick and the free data
 DEFAULT_TERMS_DAYS = 30
 EMAIL = re.compile(r"[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+")
 BANK_ACCOUNT = re.compile(r"\d{6,17}")
+RANDOM_CODE = re.compile(r"[0-9a-f]{12}")     # what every mailbox code starts as, until the company has a name
+LEGAL_SUFFIXES = {"inc", "incorporated", "llc", "llp", "lp", "ltd", "limited", "co", "corp", "corporation",
+                  "company", "plc"}
 
 
 # ---------------- the company ----------------
-def _this_account(db) -> str:
-    """The workspace's row in accounts: the signed-in account in Supabase, the only row of a local file."""
-    return "id = auth.uid()" if database.is_postgres(db) else "id = 1"
+def _profile(db) -> tuple[str, str, str]:
+    """Where the company profile lives: (table, its name column, the row). The person's company in Supabase,
+    the one accounts row of a local file."""
+    if database.is_postgres(db):
+        return "companies", "name", "id = goodinvoice.my_company()"
+    return "accounts", "company_name", "id = 1"
 
 
 def company(db) -> dict:
-    """Who the invoices must be billed to: {name, uses_own_data, ap_email}. ap_email is the mailbox vendors send
-    invoices to ('' until set), which forwards them to the app."""
+    """Who the invoices must be billed to: {name, uses_own_data, ap_email, updated_by, updated_at}. ap_email is the
+    mailbox vendors send invoices to ('' until set), which forwards them to the app."""
     store.ensure(db)
+    table, name, row_is = _profile(db)
     with store.conn(db) as c:
-        row = c.execute(f"SELECT company_name, uses_own_data, ap_email FROM accounts WHERE {_this_account(db)}"
-                        ).fetchone()
+        row = c.execute(f"SELECT {name} AS name, uses_own_data, ap_email, updated_by, updated_at FROM {table} "
+                        f"WHERE {row_is}").fetchone()
     if not row:   # a local file nobody has changed yet
-        return {"name": BUYER["name"], "uses_own_data": False, "ap_email": ""}
-    return {"name": row["company_name"], "uses_own_data": bool(row["uses_own_data"]), "ap_email": row["ap_email"] or ""}
+        return {"name": BUYER["name"], "uses_own_data": False, "ap_email": "", "updated_by": "", "updated_at": ""}
+    return {"name": row["name"], "uses_own_data": bool(row["uses_own_data"]), "ap_email": row["ap_email"] or "",
+            "updated_by": row["updated_by"] or "", "updated_at": row["updated_at"] or ""}
 
 
 def set_company(db, name: str, ap_email: str = "") -> None:
@@ -69,13 +80,55 @@ def set_company(db, name: str, ap_email: str = "") -> None:
         raise ValueError(f"{ap_email} is not an email address. Check for typos.")
     store.ensure(db)
     with store.conn(db) as c:
-        _set_profile(c, db, name)
-        c.execute(f"UPDATE accounts SET ap_email = ? WHERE {_this_account(db)}", (ap_email,))
+        _update_profile(c, db, name=name, ap_email=ap_email)
+    _name_mailbox(db, name)
 
 
-def _set_profile(c, db, name: str) -> None:
+def _update_profile(c, db, **values) -> None:
+    """Change the company profile (name, ap_email, uses_own_data), recording who did it and when."""
     make_local_row(c, db)
-    c.execute(f"UPDATE accounts SET company_name = ? WHERE {_this_account(db)}", (name,))
+    table, name_column, row_is = _profile(db)
+    values = {(name_column if k == "name" else k): v for k, v in values.items()}
+    values.update(updated_by=teams.who(db), updated_at=datetime.now(timezone.utc).isoformat())
+    c.execute(f"UPDATE {table} SET {', '.join(f'{k} = ?' for k in values)} WHERE {row_is}", tuple(values.values()))
+
+
+def mailbox_code(name: str) -> str:
+    """The readable form of a company name for its goodinvoice address: lower case letters and digits joined by
+    hyphens, without a trailing Inc, LLC and the like, at most 30 characters, so it can never change a Gmail
+    search. Acme Traders Inc. gives acme-traders. Empty when nothing is left."""
+    plain = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().lower()
+    words = re.findall(r"[a-z0-9]+", plain)
+    while len(words) > 1 and words[-1] in LEGAL_SUFFIXES:
+        words.pop()
+    return "-".join(words)[:30].strip("-")
+
+
+def name_mailbox(c, table: str, row_id, name: str) -> None:
+    """Swap a company's random mailbox code for its readable one, once: acme-traders, or acme-traders-2 when
+    another company has it. Vendors may already send to a readable code, so it never changes after."""
+    row = c.execute(f"SELECT inbox_code FROM {table} WHERE id = ?", (row_id,)).fetchone()
+    base = mailbox_code(name)
+    if not row or not base or (row["inbox_code"] and not RANDOM_CODE.fullmatch(row["inbox_code"])):
+        return
+    for n in range(1, 100):
+        candidate = base if n == 1 else f"{base}-{n}"
+        owner = c.execute(f"SELECT id FROM {table} WHERE inbox_code = ?", (candidate,)).fetchone()
+        if owner is None or owner["id"] == row_id:
+            c.execute(f"UPDATE {table} SET inbox_code = ? WHERE id = ?", (candidate, row_id))
+            return
+
+
+def _name_mailbox(db, name: str) -> None:
+    if not database.is_postgres(db):
+        with store.conn(db) as c:
+            name_mailbox(c, "accounts", 1, name)
+        return
+    # the code must be unique across companies, which only the server sees: it sets it, for this company only
+    with store.conn(db) as c:
+        company_id = c.execute("SELECT goodinvoice.my_company() AS id").fetchone()["id"]
+    with shared.connect() as c:
+        name_mailbox(c, "companies", company_id, name)
 
 
 def make_local_row(c, db) -> None:
@@ -85,14 +138,9 @@ def make_local_row(c, db) -> None:
                   (BUYER["name"],))
 
 
-def _set_own_data(c, db, own: bool) -> None:
-    make_local_row(c, db)
-    c.execute(f"UPDATE accounts SET uses_own_data = ? WHERE {_this_account(db)}", (own,))
-
-
 def _clear_workspace(c, db) -> None:
     """Delete the workspace's own rows: its work and its master data (in Supabase, never the demo rows)."""
-    mine = " WHERE tenant_id = auth.uid()" if database.is_postgres(db) else ""
+    mine = " WHERE tenant_id = goodinvoice.my_company()" if database.is_postgres(db) else ""
     for table in ("resolutions", "stages", "runs", "ledger", "po_lines", "purchase_orders", "vendors"):
         c.execute(f"DELETE FROM {table}{mine}")
 
@@ -221,7 +269,7 @@ def import_own_data(db, vendors_csv: str, pos_csv: str) -> list[str]:
                       "VALUES (?, ?, ?, ?, ?, ?)",
                       [(r["po_number"], r["vendor_id"], r["po_date_iso"], r["description"], r["amount"], r["status"])
                        for r in po_rows])
-        _set_own_data(c, db, True)
+        _update_profile(c, db, uses_own_data=True)
     return []
 
 
@@ -230,7 +278,6 @@ def use_demo_data(db) -> None:
     store.ensure(db)
     with store.conn(db) as c:
         _clear_workspace(c, db)
-        _set_profile(c, db, BUYER["name"])
-        _set_own_data(c, db, False)
+        _update_profile(c, db, name=BUYER["name"], uses_own_data=False)
     if not database.is_postgres(db):
         store.reset(db)   # a local file reloads the demo data from data/*.csv; Supabase shows its shared demo rows

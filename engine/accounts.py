@@ -10,7 +10,6 @@ These tables are server-only in Supabase (no access for accounts themselves); lo
 from __future__ import annotations
 
 import hashlib
-import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -20,7 +19,6 @@ from .config import BUYER
 SESSION_DAYS = 30
 MAX_TOKEN_LENGTH = 100     # ours are 43 characters; anything far longer is not one of ours
 ACCOUNT_COLUMNS = "id, kind, email, display_name"
-RANDOM_CODE = re.compile(r"[0-9a-f]{12}")     # what every account starts with, until it has an email address
 
 
 def _now() -> datetime:
@@ -53,7 +51,6 @@ def password_account(auth_user_id: str, email: str, guest_id: str | None = None)
                                  f"last_seen_at = ? WHERE id = ? AND kind = 'guest' RETURNING {ACCOUNT_COLUMNS}",
                                  (auth_user_id, email, email, now, guest_id)).fetchone()
             if upgraded:
-                _give_inbox_alias(c, upgraded["id"], email)
                 return upgraded
         # signing in again changes nothing but last_seen_at
         account = c.execute(f"INSERT INTO accounts (kind, auth_user_id, email, display_name, created_at, last_seen_at) "
@@ -64,35 +61,11 @@ def password_account(auth_user_id: str, email: str, guest_id: str | None = None)
         if not teams.join_invited(c, account["id"], email) and not _has_company(c, account["id"]):
             # uses_own_data hides the demo rows from the start
             teams.start_company(c, account["id"], name="", uses_own_data=True)
-        _give_inbox_alias(c, account["id"], email)
         return account
 
 
 def _has_company(c, account_id: str) -> bool:
     return c.execute("SELECT 1 FROM members WHERE account_id = ?", (account_id,)).fetchone() is not None
-
-
-def inbox_alias(email: str) -> str:
-    """The readable part of an account's address on the app's mailbox: its sign-in address before the @ (and
-    before any +), in lower case, keeping only letters, digits, dots, hyphens and underscores, so it can never
-    change a Gmail search. asha@company.example gives asha. Empty when nothing is left."""
-    local = (email or "").lower().split("@")[0].split("+")[0]
-    return re.sub(r"[^a-z0-9._-]", "", local).strip("._-")[:30]
-
-
-def _give_inbox_alias(c, account_id: str, email: str) -> None:
-    """Swap an account's random mailbox code for its readable one, once: asha, or asha-2 when another
-    account already has it. An account that already has its readable code keeps it."""
-    row = c.execute("SELECT inbox_code FROM accounts WHERE id = ?", (account_id,)).fetchone()
-    base = inbox_alias(email)
-    if not base or (row["inbox_code"] and not RANDOM_CODE.fullmatch(row["inbox_code"])):
-        return
-    for n in range(1, 100):
-        candidate = base if n == 1 else f"{base}-{n}"
-        owner = c.execute("SELECT id FROM accounts WHERE inbox_code = ?", (candidate,)).fetchone()
-        if owner is None or owner["id"] == account_id:
-            c.execute("UPDATE accounts SET inbox_code = ? WHERE id = ?", (candidate, account_id))
-            return
 
 
 def create_session(account_id: str) -> str:

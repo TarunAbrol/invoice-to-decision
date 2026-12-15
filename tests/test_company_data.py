@@ -1,8 +1,11 @@
 """Your company and your own data: invoices are checked against the company on the account, and an account can
 swap the demo company's suppliers and POs for its own (CSV import), then go back to the demo."""
+import re
+from datetime import datetime, timezone
+
 import pytest
 
-from engine import company_data, store
+from engine import company_data, inbox, shared, store
 from engine.ai import assist
 from engine.config import BUYER
 from engine.pipeline import run
@@ -21,7 +24,42 @@ POS = ("po_number,vendor_id,po_date,description,amount_ex_tax\n"
 
 
 def test_the_company_is_the_demo_company_until_changed(fresh_db):
-    assert company_data.company(fresh_db) == {"name": BUYER["name"], "uses_own_data": False, "ap_email": ""}
+    assert company_data.company(fresh_db) == {"name": BUYER["name"], "uses_own_data": False, "ap_email": "",
+                                              "updated_by": "", "updated_at": ""}
+
+
+def test_settings_changes_record_who(fresh_db):
+    company_data.set_company(fresh_db, ACME, "ap@acme.example")
+    after = company_data.company(fresh_db)
+    assert after["updated_by"] == "You"                                 # a local workspace is one person
+    assert datetime.fromisoformat(after["updated_at"]).date() == datetime.now(timezone.utc).date()
+
+
+def test_the_mailbox_code_is_named_after_the_company_once(fresh_db):
+    assert re.fullmatch(r"[0-9a-f]{12}", inbox.code(fresh_db))          # random until the company has a name
+    company_data.set_company(fresh_db, ACME)
+    assert inbox.code(fresh_db) == "acme-traders"
+    company_data.set_company(fresh_db, "Bayside Holdings LLC")
+    assert inbox.code(fresh_db) == "acme-traders"                       # vendors may already use it: it stays
+
+
+def test_two_companies_with_the_same_name_get_different_codes():
+    with shared.connect() as c:
+        first, second = (c.execute("INSERT INTO companies (name) VALUES ('') RETURNING id").fetchone()["id"]
+                         for _ in "ab")
+        company_data.name_mailbox(c, "companies", first, ACME)
+        company_data.name_mailbox(c, "companies", second, "ACME Traders, LLC")
+        codes = [c.execute("SELECT inbox_code FROM companies WHERE id = ?", (i,)).fetchone()["inbox_code"]
+                 for i in (first, second)]
+    assert codes == ["acme-traders", "acme-traders-2"]
+
+
+def test_a_mailbox_code_has_only_safe_characters():
+    assert company_data.mailbox_code('Bob "&" Sons, Inc.') == "bob-sons"    # nothing that could change a Gmail search
+    assert company_data.mailbox_code("Café Lumière Co.") == "cafe-lumiere"
+    assert company_data.mailbox_code("Company") == "company"                # a suffix alone is still a name
+    assert company_data.mailbox_code("!!!") == ""                           # nothing left: the random code stays
+    assert len(company_data.mailbox_code("x" * 80)) <= 30
 
 
 def test_an_invoice_billed_to_your_company_passes_billed_to_us(fresh_db):
@@ -98,8 +136,8 @@ def test_import_replaces_the_demo_data_and_going_back_restores_it(fresh_db):
 
     company_data.use_demo_data(fresh_db)
     assert len(store.vendors(fresh_db)) == 13 and len(store.purchase_orders(fresh_db)) == 2074
-    assert company_data.company(fresh_db) == {"name": BUYER["name"], "uses_own_data": False,   # the demo company
-                                              "ap_email": ""}
+    back = company_data.company(fresh_db)
+    assert (back["name"], back["uses_own_data"], back["ap_email"]) == (BUYER["name"], False, "")   # the demo company
 
 
 def test_a_reset_keeps_your_own_data_and_clears_the_work(fresh_db):
