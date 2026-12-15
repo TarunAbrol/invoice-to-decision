@@ -3,7 +3,7 @@ Runs on the local shared database (the same SQL runs on Supabase, where these ta
 import hashlib
 from datetime import datetime, timedelta, timezone
 
-from engine import accounts, shared
+from engine import accounts, shared, teams
 
 
 def rows(table):
@@ -64,10 +64,31 @@ def test_a_session_signs_in_its_own_account_only():
     assert accounts.account_for_token(token_b)["id"] == b["id"] != a["id"]
 
 
-def profile(account_id):
+def company_of(account_id):
     with shared.connect() as c:
-        row = c.execute("SELECT company_name, uses_own_data FROM accounts WHERE id = ?", (account_id,)).fetchone()
-    return row["company_name"], bool(row["uses_own_data"])
+        return c.execute("SELECT c.* FROM companies c JOIN members m ON m.company_id = c.id "
+                         "WHERE m.account_id = ?", (account_id,)).fetchone()
+
+
+def profile(account_id):
+    row = company_of(account_id)
+    return row["name"], bool(row["uses_own_data"])
+
+
+def test_a_guest_is_admin_of_a_demo_company():
+    guest, _ = accounts.create_guest()
+    person = teams.actor_for(guest)
+    assert person.is_admin and person.kind == "guest" and person.name == "Guest"
+    assert profile(guest["id"]) == ("Wide World Importers", False)
+
+
+def test_signing_up_with_an_invited_email_joins_as_clerk():
+    asha = accounts.password_account("auth-asha", "asha@company.example")
+    admin = teams.actor_for(asha)
+    teams.invite(admin, "ben@company.example", "clerk")
+    ben = teams.actor_for(accounts.password_account("auth-ben", "Ben@Company.Example"))
+    assert (ben.company_id, ben.role) == (admin.company_id, "clerk")
+    assert teams.pending_invites(admin.company_id) == []                  # the invite is used up
 
 
 def test_a_new_email_account_starts_blank_without_the_demo_company():
@@ -84,7 +105,7 @@ def test_a_guest_who_signs_up_keeps_the_demo_company():
 def test_signing_in_again_keeps_the_company_the_account_set_up():
     account = accounts.password_account("auth-acme", "acme@example.com")
     with shared.connect() as c:
-        c.execute("UPDATE accounts SET company_name = 'Acme Traders Inc' WHERE id = ?", (account["id"],))
+        c.execute("UPDATE companies SET name = 'Acme Traders Inc' WHERE id = ?", (company_of(account["id"])["id"],))
     accounts.password_account("auth-acme", "acme@example.com")
     assert profile(account["id"])[0] == "Acme Traders Inc"
 

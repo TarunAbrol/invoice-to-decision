@@ -81,12 +81,18 @@ def _delete_idle_guests(days: int) -> int:
         if not c.execute("SELECT pg_try_advisory_xact_lock(hashtext(?)) AS ok",
                          ("goodinvoice.guest_cleanup",)).fetchone()["ok"]:
             return 0              # another app instance is cleaning up right now
+        # a guest's demo company is theirs alone (guests can't invite), so it goes with them
+        c.execute("DELETE FROM companies WHERE id IN (SELECT m.company_id FROM members m "
+                  "JOIN accounts a ON a.id = m.account_id WHERE a.kind = 'guest' "
+                  "AND a.last_seen_at < now() - make_interval(days => ?)) "
+                  "AND NOT EXISTS (SELECT 1 FROM members o JOIN accounts oa ON oa.id = o.account_id "
+                  "WHERE o.company_id = companies.id AND oa.kind <> 'guest')", (days,))
         return c.execute("DELETE FROM accounts WHERE kind = 'guest' "
                          "AND last_seen_at < now() - make_interval(days => ?)", (days,)).rowcount
 
 
 def delete_idle_guests(now: float | None = None) -> int:
-    """Delete guest accounts idle for a week (their runs, ledger rows and sessions go with them). Does nothing if
+    """Delete guest accounts idle for a week, with their demo companies (runs, ledger rows, sessions). Does nothing if
     this app instance already cleaned up within the hour. Returns how many guests were deleted."""
     global _last_cleanup
     now = time.time() if now is None else now

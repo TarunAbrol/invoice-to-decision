@@ -29,8 +29,11 @@ class NotConfigured(RuntimeError):
 
 @dataclass(frozen=True)
 class Tenant:
-    """One account's view of the Postgres database."""
+    """One person's view of the Postgres database: their company's rows, as their role allows. name and role
+    are what the app shows and checks; the database checks the role again itself (teams.py)."""
     account_id: str
+    name: str = ""
+    role: str = "admin"
 
 
 class _Shared:

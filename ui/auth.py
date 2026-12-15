@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import streamlit as st
 
-from engine import accounts, pg_seed, settings
+from engine import accounts, pg_seed, settings, teams
 from engine import db as database
 from engine.supabase_auth import AuthFailed, SupabaseAuth
 from ui import state
@@ -26,6 +26,16 @@ class SignedIn:
     name: str                     # what the account menu shows
     workspace: object             # where this person's data lives: a local SQLite file or db.Tenant
     account_id: str | None = None
+    actor: teams.Actor | None = None     # the person in their company (None in local mode)
+
+    @property
+    def role(self) -> str:
+        """admin or clerk. Local mode is one person, who can do everything."""
+        return self.actor.role if self.actor else "admin"
+
+    @property
+    def company_id(self) -> str | None:
+        return self.actor.company_id if self.actor else None
 
 
 def supabase_settings() -> dict | None:
@@ -69,8 +79,10 @@ def gate() -> SignedIn:
     if not account:
         _sign_in_page()
         st.stop()
-    return SignedIn(account["kind"], account["display_name"] or account["email"] or "Guest",
-                    database.Tenant(account["id"]), account["id"])
+    # read on every run, so a new role or a removal applies on the person's next click
+    actor = teams.actor_for(account)
+    return SignedIn(account["kind"], actor.name, database.Tenant(account["id"], actor.name, actor.role),
+                    account["id"], actor)
 
 
 def sign_out() -> None:

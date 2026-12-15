@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from engine import company_data
+from engine import company_data, teams
 from engine.reader import ocr_available
 from ui import auth, picker, theme
 from ui.components import header
@@ -45,7 +45,7 @@ with st.sidebar:
     if who.kind == "local":
         st.caption("Local workspace")
     else:
-        st.caption(f"Signed in as {who.name}")
+        st.caption(f"Signed in as {who.name} · {teams.ROLE_LABELS[who.role]}")
         if who.kind == "guest" and st.button("Create account", icon=":material/person_add:", width="stretch"):
             create_account()
         if st.button("Sign out", icon=":material/logout:", width="stretch"):

@@ -1,7 +1,8 @@
 """Accounts and their sign-in sessions.
 
 Two kinds of account: a guest (Try the demo, no sign-up) and an email account (Supabase Auth checks the password;
-this table only remembers which Supabase user it is). A session is a random 32-byte token in the browser's
+this table only remembers which Supabase user it is). Every account works in one company (teams.py): a guest in a
+demo company of its own, an email account in the company that invited it, or else a new one of its own. A session is a random 32-byte token in the browser's
 cookie. Only its SHA-256 is stored, so someone who reads the database still can't sign in as anyone.
 
 These tables are server-only in Supabase (no access for accounts themselves); locally they live in shared.db.
@@ -13,7 +14,8 @@ import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from . import shared
+from . import shared, teams
+from .config import BUYER
 
 SESSION_DAYS = 30
 MAX_TOKEN_LENGTH = 100     # ours are 43 characters; anything far longer is not one of ours
@@ -30,18 +32,20 @@ def _hash(token: str) -> str:
 
 
 def create_guest() -> tuple[dict, str]:
-    """A new guest account and a session for it: (account, cookie token)."""
+    """A new guest account, Admin of its own copy of the demo company, and a session for it: (account, token)."""
     now = _now().isoformat()
     with shared.connect() as c:
         account = c.execute(f"INSERT INTO accounts (kind, display_name, created_at, last_seen_at) "
                             f"VALUES ('guest', 'Guest', ?, ?) RETURNING {ACCOUNT_COLUMNS}", (now, now)).fetchone()
+        teams.start_company(c, account["id"], name=BUYER["name"], uses_own_data=False)
     return account, create_session(account["id"])
 
 
 def password_account(auth_user_id: str, email: str, guest_id: str | None = None) -> dict:
     """The account of a Supabase Auth user, made the first time they sign in. A guest who creates an account
-    keeps their work: pass guest_id and that guest account becomes this one. A new account starts blank: no
-    company and none of the demo company's suppliers, POs or invoices, until it sets up its own in Settings."""
+    keeps their work: pass guest_id and that guest account becomes this one, in the same company. An email that was
+    invited joins the inviting company, with the invited role. Anyone else starts a blank company of their own
+    (Admin): no name and none of the demo company's suppliers, POs or invoices, until they set it up in Settings."""
     now = _now().isoformat()
     with shared.connect() as c:
         if guest_id:
@@ -51,14 +55,21 @@ def password_account(auth_user_id: str, email: str, guest_id: str | None = None)
             if upgraded:
                 _give_inbox_alias(c, upgraded["id"], email)
                 return upgraded
-        # uses_own_data hides the demo rows from the start; signing in again changes nothing but last_seen_at
-        account = c.execute(f"INSERT INTO accounts (kind, auth_user_id, email, display_name, created_at, last_seen_at, "
-                         f"company_name, uses_own_data) "
-                         f"VALUES ('password', ?, ?, ?, ?, ?, '', TRUE) ON CONFLICT (auth_user_id) DO UPDATE SET "
-                         f"last_seen_at = excluded.last_seen_at RETURNING {ACCOUNT_COLUMNS}",
-                         (auth_user_id, email, email, now, now)).fetchone()
+        # signing in again changes nothing but last_seen_at
+        account = c.execute(f"INSERT INTO accounts (kind, auth_user_id, email, display_name, created_at, last_seen_at) "
+                            f"VALUES ('password', ?, ?, ?, ?, ?) ON CONFLICT (auth_user_id) DO UPDATE SET "
+                            f"last_seen_at = excluded.last_seen_at RETURNING {ACCOUNT_COLUMNS}",
+                            (auth_user_id, email, email, now, now)).fetchone()
+        # an invite counts on every sign-in, so someone invited after signing up still joins
+        if not teams.join_invited(c, account["id"], email) and not _has_company(c, account["id"]):
+            # uses_own_data hides the demo rows from the start
+            teams.start_company(c, account["id"], name="", uses_own_data=True)
         _give_inbox_alias(c, account["id"], email)
         return account
+
+
+def _has_company(c, account_id: str) -> bool:
+    return c.execute("SELECT 1 FROM members WHERE account_id = ?", (account_id,)).fetchone() is not None
 
 
 def inbox_alias(email: str) -> str:

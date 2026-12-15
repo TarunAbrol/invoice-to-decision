@@ -2,7 +2,7 @@
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from engine import accounts, shared, workspace
+from engine import accounts, shared, teams, workspace
 from engine.supabase_auth import AuthFailed
 from ui import auth
 
@@ -14,6 +14,7 @@ def gated_app():
 
     who = auth.gate()
     st.write(f"Signed in as {who.name} ({who.kind})")
+    st.write(f"Role: {who.role}, works as {getattr(who.workspace, 'role', 'admin')}")
 
 
 class FakeAuth:
@@ -121,3 +122,17 @@ def test_a_code_reload_keeps_the_supabase_connection(monkeypatch):
     finally:
         db.configure_postgres(None)
         auth._connect.clear()
+
+
+def test_an_invited_clerk_signs_in_as_a_clerk_and_a_role_change_applies_at_once(supabase_mode):
+    admin = teams.actor_for(accounts.password_account("auth-boss", "boss@company.example"))
+    teams.invite(admin, "asha@example.com", "clerk")
+    app = open_page()
+    app.text_input(key="signin_email").input("asha@example.com")
+    app.text_input(key="signin_password").input("right-password")
+    app.button(key="signin_submit").click().run()
+    assert any(m.value == "Role: clerk, works as clerk" for m in app.markdown)
+    asha = app.session_state["account"]["id"]
+    teams.set_role(admin, asha, "admin")
+    app.run()                                                  # the next page load sees the new role
+    assert any(m.value == "Role: admin, works as admin" for m in app.markdown)
