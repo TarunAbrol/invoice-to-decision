@@ -71,7 +71,7 @@ These samples already caught one bug: when no subtotal was read, `_explain` cras
 6. **Deploy** to Streamlit Community Cloud from the owner's GitHub. Section 10.
 7. **Polish**: How it works tab, dashboard KPIs, README. Section 8.
 
-**Out of scope:** user accounts, email inbox intake, ERP integrations, payments, multi-currency. Mention them in the README as next steps.
+**Out of scope:** user accounts, email inbox intake, ERP integrations, payments, multi-currency. Mention them in the README as next steps. (Accounts came in section 14, email intake in section 15.)
 
 **Ground rules**
 
@@ -419,3 +419,165 @@ Plain, confident writing about the product:
   id in the URL, one-line captions.
 - Decision rules, thresholds and the strictest-wins order are unchanged.
 
+## 15. Round 3: invoices by email, and PDFs that are part text, part scan
+
+The brief says invoices arrive "all by email, all as PDFs", and that some PDFs have machine-readable text
+while others are scanned images. This round lets an invoice reach the app by email and makes the reader
+handle a PDF that mixes both kinds of page. The goal is that an evaluator can email an invoice, watch it
+become a decision, and see in the trace which email it came from. Polish matters more than breadth: this is
+a portfolio app.
+
+**Not in this round:** sending email, checking the mailbox in the background, an address on our own domain,
+mail providers other than Gmail, attachments other than PDF (no images, Word files or zips), photo uploads.
+**Must never happen:** one account seeing another account's emails; the app password shown or logged;
+anything in an email deciding an outcome, except a PO reference that the rules then check exactly like a
+printed one.
+
+### 15.1 Reading every page the right way
+
+- `read_pdf` looks at each page. A page with at least `MIN_TEXT_CHARS` (40) characters in its text layer is
+  read from the text layer; a page with fewer is rendered and read with OCR.
+- `ReadResult.method` is `"text-layer"` (every page had text), `"ocr"` (every page scanned), `"mixed"` (some
+  of each) or `"none"` (no text either way). `ReadResult` gains `scanned_pages`: the 1-based numbers of the
+  pages read with OCR.
+- In a mixed PDF the text is joined in page order. `images` holds every page rendered, so a model that reads
+  images sees the whole document; only the scanned pages are OCR'd, and `ocr_confidence` comes from them.
+- Confidence: a mixed read counts as an OCR read (`OCR_FACTOR`), because part of it came from OCR. The read
+  stage says which pages were which, for example "Mixed PDF: page 1 from its text layer, page 2 scanned and
+  read with OCR".
+- New sample **14**: page 1 is a typed cover letter with no invoice number, PO or amounts; page 2 is a scan
+  of an invoice from a demo supplier, PO printed, against an open PO with room for it. Today it goes to
+  REVIEW, because only the cover letter is read; after this round it is APPROVE, with and without an AI
+  reader. Its scanned text must read the same on CI's older Tesseract (see the GRD numbering in round 2: no
+  capital I before a slash). Golden fields, expected results, `run_all.py` and the Accuracy evaluation cover
+  14 samples; the first 13 keep their expected results. Sample 14 is in the core set, so a new evaluation's
+  bar becomes 10/10 core with no false approvals. Models already listed stay listed; their published score
+  shows the 13 samples they were tested on until the evaluation is run again (no re-test is required).
+
+### 15.2 The mailbox
+
+- One Gmail mailbox for the server, set by two secrets: `INBOX_ADDRESS` (stickygrid@gmail.com on the live
+  site) and `INBOX_APP_PASSWORD` (a Gmail app password; spaces are ignored). Both are read only through
+  `get_setting`, and never printed or logged. Without both, real email is off; sample emails still show.
+- Each account gets its own address through Gmail's plus addressing: `<local>+<code>@<domain>`, for example
+  `stickygrid+3f9a1c0b7e2d@gmail.com`. The code is 12 random lowercase hex characters, unique, created with
+  the account (a Postgres column default; in a SQLite workspace, when the workspace is created or upgraded).
+  Existing accounts get one from the migration. A guest who signs up keeps theirs (same account row).
+- Checking mail: IMAP over SSL to `imap.gmail.com:993`, read-only (the app never marks, moves or deletes
+  mail). It searches the folder with the `\All` special-use flag (All Mail, so archiving in Gmail doesn't
+  hide an email; Spam and Trash are not searched) for emails sent to the account's address, received in the
+  last 30 days, newest first, at most 20 per check. The search uses Gmail's own search syntax over IMAP
+  (`X-GM-RAW`); the exact query is checked on the real mailbox. Whatever the search returns, an email is kept
+  only if its `Delivered-To`, `To` or `Cc` header contains the account's address, so a search quirk can never
+  bring in another account's email. Emails already kept (by Gmail's message id, `X-GM-MSGID`) are skipped
+  without downloading them.
+- When: the first time a person opens the Email source in a session, and whenever they click **Check mail**.
+  15-second timeout. On any failure, one line ("Couldn't reach the mailbox. Try again in a minute.") and the
+  list still shows what was already kept. Errors are logged by type only.
+
+### 15.3 What is kept from each email
+
+- New table `inbox`, in Postgres (own rows only, through row-level security: select, insert, delete) and in
+  SQLite workspaces: `id`, `tenant_id`, `message_id` (Gmail's id, as text), `part_no` (1, 2, ... for each PDF;
+  0 when the email has none), `received_at` (ISO), `sender` (name and address), `subject`, `body` (plain
+  text, first 2,000 characters; HTML is turned into text), `file_name`, `pdf` (bytes), `file_hash` (SHA-256),
+  `note` (why it can't be processed, or empty). Unique on `(tenant_id, message_id, part_no)`.
+- The email kept and shown is the one that arrived: for a forward, the person who forwarded it, with a
+  subject like "Fwd: ...". The app doesn't try to dig the vendor's original out of a forward.
+- One row per PDF. A PDF is any part whose content type is `application/pdf` or whose file name ends in
+  `.pdf`, including parts of a forwarded email (forwarded inline, or attached as an `.eml`).
+- At most 5 PDFs per email (more are skipped), each at most 5 MB. A bigger one gets a row with the note
+  "Larger than 5 MB" and no bytes. An email with no PDF gets one row (part 0) with the note "No PDF attached".
+- Storage limits, so the free 500 MB database can't fill up (it is 14 MB today): at most 25 MB of email PDFs
+  per account and 200 MB across all accounts. Past either, new PDFs get a row with the note "Not kept: storage
+  limit reached" and no bytes.
+- Rows are never changed after they are written. Reset workspace leaves them; guest clean-up deletes them
+  with the account.
+- Whether an email was processed is not stored on it: it was if a run in the workspace has the same file
+  hash, and the list shows that run's decision.
+
+### 15.4 Sample emails
+
+- An account on the demo company sees four sample emails above its own, labelled **Sample**. They are
+  bundled (`data/sample_emails.json`, attachments from `invoices/`), not stored per account, and can be
+  processed any number of times:
+  1. Litware, "Invoice LIT/2026/0203", with sample 01: the happy path.
+  2. Graphic Design Institute, "Invoice GRD/2026/0087 against PO-2026-0022", with sample 06: a scan with no
+     PO printed, so the PO comes from the email.
+  3. The supplier of sample 14, a short "invoice attached" email, with sample 14: the mixed PDF.
+  4. Northwind Electric Cars, "Invoice to follow", with no attachment: shows "No PDF attached".
+- An account on its own data sees no sample emails: they are billed to the demo company.
+
+### 15.5 A PO taken from the email (an implied PO reference)
+
+- PO references are found by the rules, not by AI, in the email's subject and body and in those of any email
+  attached to it (a forward sent as an attachment), with the same normaliser
+  as the invoice (`norm_po`): PO-2026-0022, PO/2026/22 and "PO 2026-0022" are all PO-2026-0022.
+- Used only when the invoice has no PO printed. Of the references, those that are this vendor's POs count:
+  - exactly one: matched as if printed, method `"email"`, and every usual PO check runs (open, amount within
+    the remaining balance and tolerance). The check says so: "No PO printed. The email names PO-2026-0022,
+    one of this vendor's POs: matched ...".
+  - none or more than one: the PO is inferred as today, and an info check says what the email named and why
+    it wasn't used.
+- If the invoice prints a PO and the email names a different one of this vendor's POs, the printed one is
+  used, with a warning check: "The email names PO-X but the invoice prints PO-Y; matched the invoice's." No
+  action: the invoice is the document of record.
+- Confidence: a PO from the email counts like an inferred one (x0.9, `PO_INFERRED_FACTOR`); the factor's
+  label becomes "No PO printed: PO inferred, or taken from the email". `MIN_CONFIDENCE` and every other rule
+  stay as they are.
+- Samples and uploads have no email, so nothing changes for them.
+
+### 15.6 In the app
+
+- Process invoice, "Choose an invoice": the source control gets **Email**. Demo company: Sample invoice ·
+  Email · Upload a PDF (default Sample invoice). Own data: Email · Upload a PDF (default Email).
+- Email shows, in this order:
+  - "Forward invoices to" and the account's address, copyable; or "Email intake isn't set up on this server"
+    when the secrets are missing.
+  - The caption "Emails go to a shared demo mailbox. Don't send confidential documents."
+  - **Check mail**, with "Checked 10:42" after a check.
+  - A select of what arrived, newest first: "15 Dec 10:40 · Asha Rao · Fwd: Invoice SP/2026/0412 ·
+    invoice.pdf · New" (or the decision of its run; "Sample" for the bundled ones). Times are India time.
+  - From, subject and the first lines of the body, as plain text (never rendered as HTML), then the PDF
+    preview as today. An item with a note shows the note, and Run process is disabled.
+  - With nothing yet: "No emails yet. Forward an invoice to the address above, then click Check mail."
+- `UPLOAD_PASSCODE`, when set, applies to email PDFs as it does to uploads; samples and sample emails never
+  need it.
+- A run from email passes the email to `pipeline.run(..., email={"sender", "subject", "received_at",
+  "body"})`. The read stage summary starts "From email: <sender>, "<subject>"." The result keeps the email
+  (without the body) so the decision card can show a **From email** chip, and the Review queue shows the same
+  line.
+- Compare mode on an email item compares the readers on its PDF only, without the email's PO, and says so in
+  one caption.
+- How it works: email intake, mixed PDFs, the PO from email, and the new factor label. README: how to set up
+  the two secrets, and the limits (checked on demand, one shared demo mailbox, Gmail only).
+  `.streamlit/secrets.toml.example` gains the two keys.
+
+### 15.7 Tests (no network, no keys)
+
+- Reader: a mixed PDF reads both pages, only the scanned page goes to OCR (OCR faked), method `"mixed"`;
+  text-only and scan-only PDFs behave as before.
+- Email parsing from raw bytes (stdlib `email`): a PDF attachment; `application/octet-stream` named `.pdf`;
+  forwarded inline; forwarded as an attachment; HTML-only body; no PDF; a PDF over 5 MB; more than 5 PDFs;
+  the per-account and overall storage limits.
+- PO references from email text; `match_po` with an email PO: used when none is printed; the printed one wins
+  with a warning; another vendor's PO, or two candidates, falls back to inference with a note.
+- Mailbox fetch against a fake IMAP server: read-only, searches only the account's address, skips emails
+  already kept, drops an email whose headers don't name the account's address; a failure gives the one-line
+  message and the password never appears in the log.
+- Storage: keeping the same email twice adds nothing; accounts see only their own rows (Postgres suite);
+  guest clean-up removes them.
+- Pages: the Email source shows the account's address; sample email 2 runs end to end to APPROVE with the PO
+  from the email and the "From email" line; an own-data account sees no sample emails; with the mailbox off,
+  the message shows and the sample emails are still there.
+- Regression: `run_all.py` and the expected results include sample 14; samples 01-13 are unchanged.
+
+### 15.8 Owner steps
+
+Create the Gmail, turn on 2-Step Verification, create the app password, add a filter (`filename:pdf`, never
+send to Spam), and add the two secrets in Streamlit. The migration is applied to Supabase through the
+connector, as in round 2.
+
+**Left to the builder:** the exact IMAP calls and Gmail search query (confirmed on the real mailbox once the
+secrets are in place); the layout inside the Choose an invoice card; which supplier and PO sample 14 uses,
+within the rules above; wording, within the copy rules (short, neutral).
