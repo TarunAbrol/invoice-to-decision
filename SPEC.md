@@ -609,3 +609,86 @@ emails to its address on the app's mailbox. The app never signs in to the compan
   code to type into Gmail.
 - Anyone who knows an address can send to it, as anyone can email a real AP mailbox; every invoice still goes
   through the seven stages, so a fake one is held, rejected or sent for review.
+
+---
+
+## 16. Round 4a: the US demo company (owner decision, 2026-12-15)
+
+The demo company is Wide World Importers as Microsoft published it: a US wholesaler in San Francisco, paying in
+US dollars. The India adaptation (round 2) is retired. Decision rules, thresholds and the strictest-wins order
+stay as they are, except where this section says so.
+
+| Area | India (round 2) | US (this round) |
+| --- | --- | --- |
+| Buyer | Wide World Importers India Pvt Ltd, GSTIN, Bengaluru | Wide World Importers, 1 Wide World Way, Suite 14, San Francisco, CA 94129 |
+| Money | rupees (WWI dollars x 85), Indian digit grouping | WWI's own US dollar amounts, shown as $1,234.56 |
+| Tax | GST 18%, as CGST + SGST or IGST | Sales tax at 15%, one line (WWI's own rate on its supplier invoices) |
+| Supplier ID | GSTIN, with checksum and OCR repair | EIN (12-3456789): two digits, a hyphen, seven digits; the first two must be an IRS prefix in use |
+| Bank | account + IFSC | account + ABA routing number (9 digits with the ABA check digit) |
+| Dates | day-first | month-first: 12/04/2026 or Dec 4, 2026 |
+| Suppliers | WWI brands with Indian legal names, cities, phones | WWI's own names ("Contoso, Ltd."), cities, ZIP codes and phone numbers |
+| Invoice numbers | LIT/2026/0203 (per financial year, as GST requires) | LIT-2026-0203 (per supplier, per year) |
+| Times shown | India time | US Pacific time |
+| Dates moved | WWI's last day becomes 11 Dec 2026 | unchanged |
+
+**Checks that change**
+
+- **Vendor EIN** (was Vendor GSTIN). Wrong shape or an unused prefix: fail, REVIEW ("typo, misread or fake").
+  Valid only after turning OCR letters in digit places back into digits (O to 0, I/L to 1, S to 5, B to 8, Z to 2):
+  info, and confidence x0.95 as before. Otherwise pass.
+- **Billed to us.** Our company name must be on the invoice. Names are compared after lower-casing and dropping
+  punctuation and legal endings (Inc, LLC, Ltd, Corp, Corporation, Co, Company). Not found: warn, REVIEW ("this
+  may be another company's bill").
+- **Sales tax** (was GST amount): 15% of the subtotal, within the rounding slack. Same outcomes as before (REJECT
+  on a text PDF, REVIEW on a scan). A total marked as tax-included is split back at 15%.
+- **GST type** is removed: the US has nothing like it.
+- **Known vendor.** Matched by EIN. With no EIN on the invoice, a supplier whose name matches (0.85 or more) is
+  matched by name: pass, "matched by name; no EIN on the invoice". US invoices often leave the EIN off, so this is
+  not a fraud signal. An EIN that differs from the master's for a matching name is still HOLD.
+- **Bank details.** Account or routing number different from the master: HOLD, as before.
+- **Policy amounts in dollars:** over-billing cap $10 (was Rs 1,000), rounding slack $0.05 (was Rs 1).
+
+**Readers.** The rules reader knows US labels (Invoice #, Invoice No., PO #, Bill To, Subtotal, Sales Tax, Total,
+Amount Due, Balance Due, Routing, Account, EIN / Tax ID). The AI reader's fields become `vendor_tax_id`,
+`bill_to_name` and `routing_number`; its prompt describes a US invoice with month-first dates.
+
+**Samples.** The 14 samples keep their scenarios, POs and expected decisions, rebuilt on the US data and US
+layouts. Sample 02 (was "IGST") is a multi-line services invoice whose PO is printed as PO/2026/2060.
+
+**Your own company.** Settings → Your company asks for the company name and AP email (no tax number). The
+suppliers file has `vendor_id, vendor_name, tax_id, bank_account, routing_number` (required columns; `tax_id`
+may be blank) and `payment_terms_days, city, state, phone_on_file, category` (optional). An EIN or routing number
+that is filled in must be valid.
+
+**Live database.** A migration renames the supplier columns (`gstin` to `tax_id`, `ifsc` to `routing_number`,
+`state_code` to `state`) and drops the company GSTIN and state. When the owner approves the release, the shared
+demo rows are replaced with the US data. The owner decides whether earlier activity (runs, approvals) is cleared.
+
+**Not in scope.** Links to accounting systems (Oracle, SAP, NetSuite, QuickBooks): importing suppliers and POs
+from CSV stands in for them. Per-supplier tax rates.
+
+## 17. Round 4b: company workspaces and roles (owner decision, 2026-12-15)
+
+A company, not a login, owns the work. Several people work in one company, each with their own login, and the
+app records who did what.
+
+- **Company.** Holds the data (suppliers, POs, ledger, runs, the review queue), the company name, the AP email,
+  the goodinvoice address (named after the company: `<mailbox>+acme@gmail.com`) and whether it uses the demo
+  company. Each login belongs to exactly one company.
+- **Roles** (owner's choice: Admin, Approver, Clerk):
+  | Role | Can |
+  | --- | --- |
+  | Clerk | Process invoices (upload, email, samples), see everything, add notes |
+  | Approver | Everything a Clerk can, plus clear the review queue: approve, approve partial, reject, keep on hold, release, mark email sent |
+  | Admin | Everything an Approver can, plus Settings: company, AP email, suppliers and POs, policy, members and invites |
+- **Joining.** A new email that nobody invited becomes the Admin of a new, empty company. An Admin invites a
+  teammate by email with a role; the teammate signs up (or signs in) with that address and joins the company.
+  Sign-up already requires a confirmed email, so nobody can take someone else's invite. Invites expire after 7
+  days and can be cancelled. The app does not send invite emails: the Admin tells the teammate.
+- **Members.** Admins change roles and remove members. A company always keeps at least one Admin.
+- **Who did what.** Every run, queue action and settings change records the member who did it, and the run's
+  audit trail shows names.
+- **Assigned reviewer.** A queue item can be assigned to an Approver or Admin; the queue can show "Assigned to me".
+- **Guests.** "Try the demo" stays a one-person company on the demo data, as Admin, with no invites.
+- **Existing accounts** become one-person companies (as Admin) with the same data.
+- The database checks membership and role too (row-level security), not just the app.
