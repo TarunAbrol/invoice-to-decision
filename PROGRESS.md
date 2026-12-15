@@ -28,14 +28,31 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | R3 | Round 3 (SPEC section 15): mixed PDFs read page by page, sample 14, email intake (per-account forwarding address on one Gmail, sample emails, PO from the email) | built on branch `v3`; rules reader 11/14, 0 false approvals |
 | R3b | AP mailbox forwards to the account's goodinvoice address (SPEC 15.9) | live |
 | R4a | US demo company (SPEC 16): Wide World Importers in San Francisco, dollars, 15% sales tax, EINs, routing numbers, US layouts | built on branch `v4` (not live); rules reader 12/14, 0 false approvals |
-| R4b | Company workspaces with Admin and Clerk roles (SPEC 17) | next |
+| R4b | Company workspaces with Admin and Clerk roles (SPEC 17) | built on branch `v4` (not live) |
 
-## Next (round 4b, 2026-12-15)
-- Branch `v4`. Round 4a (US demo company) is done; next is SPEC 17: companies, members, invites, Admin and Clerk
-  roles (owner cut Approver to keep the build short), who did what, assigned reviewer.
-- Before release (owner's OK needed): apply `supabase/migrations/20261217000001_goodinvoice_us.sql` to the live
-  project; the demo rows reload by themselves at app start (`pg_seed.demo_is_current`). Ask whether to clear the
-  old India-era runs. Then merge `v4` to `main`.
+## Next (release of rounds 4a and 4b, 2026-12-15)
+- Before release (owner's OK needed): dry-run both migrations on the live project in a transaction that is rolled
+  back (check the `*_tenant_id_fkey` constraint names, a member's insert and select, another company seeing
+  nothing), then apply `20261217000001_goodinvoice_us.sql` and `20261218000001_goodinvoice_teams.sql`. The demo
+  rows reload by themselves at app start (`pg_seed.demo_is_current`). Ask whether to clear the old India-era runs.
+  Then merge `v4` to `main`.
+- Next steps the owner set aside on 2026-12-15: assigned reviewer ("Assigned to me"), role checks in the database
+  itself (a trigger and Admin-only policies), Confirm email on for invites.
+
+## Round 4b (2026-12-15)
+- SPEC 17, owner's choices: two roles (Admin, Clerk); invites by email with Confirm email off, said in the README
+  as a demo limitation; to finish sooner, no assigned reviewer, no role checks in the database itself, and a
+  short review of the migration instead of the whole branch.
+- `engine/teams.py`: companies, members (one company per login), invites (7 days, cancel), roles, the last
+  Admin kept. Sign-in builds the person (`teams.actor_for`) on every run, so a role change or removal applies on
+  the next click; `db.Tenant` carries the name and role.
+- The company profile and mailbox code live on `companies` in Supabase (the local file keeps its accounts row);
+  the code is named after the company once (acme-traders). Settings changes, runs and queue actions record who.
+- The engine refuses a Clerk's Admin actions (`teams.require_admin`); a note is open to everyone and leaves the
+  item open. Settings → Team (`ui/tabs/team.py`); Clerks see Settings read-only and use the standard policy.
+- Migration `20261218000001_goodinvoice_teams.sql`: each account becomes a company with the same id, so no row
+  moves; `tenant_id` points at companies; policies use `goodinvoice.my_company()`; accounts become server-only.
+  Not applied to live. `tests/pg` updated but not run (no test database).
 
 ## Round 4a (2026-12-15)
 - SPEC 16. `engine/gst.py` replaced by `engine/taxid.py` (EIN shape and IRS prefix, OCR repair O/I/L/S/B/Z,

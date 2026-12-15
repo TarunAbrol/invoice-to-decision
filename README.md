@@ -8,8 +8,8 @@ something, the email to send. An AI model of your choice reads the invoice; the 
 Invoices that need review wait on the Review page, every action is logged, and Model accuracy (in Settings)
 measures how well each reader does.
 
-People sign in with email and password, or try the demo as a guest. Each account's data is kept apart by
-Postgres row-level security in Supabase. The demo company is Microsoft's **Wide World Importers** sample data:
+People sign in with email and password, or try the demo as a guest. A company's data is kept apart from every
+other company's by Postgres row-level security in Supabase, and a company can have a team: Admins and Clerks. The demo company is Microsoft's **Wide World Importers** sample data:
 a US importer in San Francisco, with its suppliers' own names, dollar amounts and 15% sales tax. Guests get the
 demo company. A new account starts empty:
 it sets its own company and imports its own suppliers and purchase orders from CSV, or switches to the demo
@@ -49,11 +49,27 @@ totals the workspace: invoices processed, the share auto-approved, value approve
 duplicates prevented, AI spend and an estimate of hours saved (auto-approvals × 6 minutes, an assumption you
 can change in the sidebar).
 
+## Teams: Admin and Clerk
+
+A company, not a login, owns the work. Each person signs in with their own account and works in one company:
+
+| Role | Can |
+| --- | --- |
+| Clerk | Process invoices (upload, email, samples), see everything, add notes to review items |
+| Admin | Also clears the review queue (approve, reject, release, …), changes Settings, imports data, resets, and manages the team |
+
+Someone nobody invited starts a company of their own as its Admin; a guest gets a demo company of their own. An
+Admin invites a teammate in **Settings → Team** with an email and a role; the teammate creates an account (or
+signs in) with that email within 7 days and joins. The app sends no email: the Admin tells them. Admins change
+roles, remove people and cancel invites, and a company always keeps one Admin. Every run, queue action and
+settings change records who did it, and the Review page and the audit trail show the names.
+
 ## Invoices by email
 
 Vendors keep emailing the company's own AP mailbox; the company sets it, once, to forward invoice emails to its
-goodinvoice address. That address is on one shared Gmail mailbox, through Gmail's plus addressing: an account
-signed in as asha@company.example gets `inbox+asha@gmail.com` (a guest gets a random code). Enter the AP
+goodinvoice address. That address is on one shared Gmail mailbox, through Gmail's plus addressing: a company
+named Acme Traders Inc. gets `inbox+acme-traders@gmail.com` once it sets its name (until then, a random code).
+The address never changes after that, since vendors may already send to it. Enter the AP
 email in Settings, and Process invoice → Email shows the address and the steps for Gmail and Outlook. Gmail's
 confirmation code for a new forwarding address arrives in the same list, so setup finishes inside the app. The
 app never signs in to the company's mailbox.
@@ -183,6 +199,7 @@ app.py                    sign-in, navigation, header and sidebar
 ui/auth.py                sign-in page, session cookie, sign out
 ui/pages/, ui/tabs/       the pages (process, review, insights, suppliers & POs, settings, how it works)
 engine/accounts.py        guest and email accounts, sessions (tokens stored hashed)
+engine/teams.py           companies, members (Admin or Clerk) and invites; the role checks
 engine/company_data.py    your company, CSV import of suppliers and POs, back to the demo company
 engine/pipeline.py        the seven stages, the decision, confidence and explanations
 engine/rules.py           every check
@@ -191,6 +208,7 @@ engine/mail.py            parses an email: PDF attachments, forwarded emails, PO
 engine/mailbox.py         checks the Gmail mailbox over read-only IMAP
 engine/inbox.py           the emails each account has kept, and the sample emails
 ui/email_source.py        the Email source in Process invoice
+ui/tabs/team.py           Settings → Team: members, roles, invites
 engine/extract.py         rules reader, AI reader and the cross-check
 engine/ai/                provider-agnostic AI layer: catalogue, providers, cache, daily limits, helpers
 engine/queue.py           work-queue actions
@@ -215,6 +233,11 @@ tests/                    pytest suite
 - **Vendor portal for bank changes:** let vendors request bank-detail changes through a verified process, so a
   changed account on an invoice is never the only signal.
 - **Password reset and Google sign-in** are not in this version.
+- **Invites and Confirm email:** Supabase's Confirm email is off in this demo, so whoever signs up first with an
+  invited address joins that company. A real deployment turns Confirm email on, so only the address's owner can.
+- **Roles are checked by the app:** the database keeps each company's data to its members, and the engine
+  refuses a Clerk's Admin actions; the database doesn't check the role itself yet. Assigning a review item to a
+  person is not built yet either.
 - **Staying signed in:** Streamlit Community Cloud doesn't pass cookies to the app, so reloading the page signs
   you out. Sign in again and your data is still there; a guest's work is lost on reload.
 - Demo data comes from Microsoft's Wide World Importers sample (MIT licence), with dates moved to 2026. Don't upload

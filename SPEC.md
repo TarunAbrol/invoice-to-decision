@@ -682,12 +682,20 @@ app records who did what.
   | Admin | Everything a Clerk can, plus clear the review queue (approve, approve partial, reject, keep on hold, release, mark email sent) and Settings: company, AP email, suppliers and POs, policy, members and invites |
 - **Joining.** A new email that nobody invited becomes the Admin of a new, empty company. An Admin invites a
   teammate by email with a role; the teammate signs up (or signs in) with that address and joins the company.
-  Sign-up already requires a confirmed email, so nobody can take someone else's invite. Invites expire after 7
-  days and can be cancelled. The app does not send invite emails: the Admin tells the teammate.
-- **Members.** Admins change roles and remove members. A company always keeps at least one Admin.
+  Invites expire after 7 days and can be cancelled. The app does not send invite emails: the Admin tells the
+  teammate. Supabase's Confirm email stays off in this demo (owner decision, 2026-12-15), so whoever signs up
+  first with an invited address joins; a real deployment turns Confirm email on so only its owner can.
+  Someone already working with teammates isn't moved by an invite; a company of one is simply left.
+- **Members.** Admins change roles and remove members. A company always keeps at least one Admin. A removed
+  member starts an empty company of their own on their next click.
+- **Notes.** Anyone in the company can add a note to a review item; a note leaves the item open.
 - **Who did what.** Every run, queue action and settings change records the member who did it, and the run's
   audit trail shows names.
 - **Assigned reviewer.** A queue item can be assigned to an Admin; the queue can show "Assigned to me".
+  *Not built: dropped by the owner on 2026-12-15 to finish sooner; a next step.*
 - **Guests.** "Try the demo" stays a one-person company on the demo data, as Admin, with no invites.
 - **Existing accounts** become one-person companies (as Admin) with the same data.
-- The database checks membership and role too (row-level security), not just the app.
+- The database keeps each company's rows to its members (row-level security, `goodinvoice.my_company()`); the
+  engine checks the role before every change. *Role checks in the database itself (a Clerk's connection unable
+  to close a queue item or change Settings) were dropped by the owner on 2026-12-15 to finish sooner; a next
+  step.*
