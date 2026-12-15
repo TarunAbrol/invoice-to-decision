@@ -30,9 +30,7 @@ CREATE TABLE IF NOT EXISTS eval_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, reader TEXT, started_at TEXT, summary_json TEXT, results_json TEXT);
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))), kind TEXT NOT NULL, auth_user_id TEXT UNIQUE,
-  email TEXT, display_name TEXT, created_at TEXT, last_seen_at TEXT,
-  company_name TEXT NOT NULL DEFAULT 'Wide World Importers',
-  uses_own_data INTEGER NOT NULL DEFAULT 0, inbox_code TEXT UNIQUE);
+  email TEXT, display_name TEXT, created_at TEXT, last_seen_at TEXT);
 CREATE TABLE IF NOT EXISTS companies (
   id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))), name TEXT NOT NULL DEFAULT '',
   ap_email TEXT NOT NULL DEFAULT '', uses_own_data INTEGER NOT NULL DEFAULT 0,
@@ -61,9 +59,6 @@ def connect():
         return
     with database.connect(SHARED_DB) as c:
         c.executescript(SCHEMA)
-        # a shared.db made before the mailbox codes: give its accounts table the new column
-        if "inbox_code" not in {row["name"] for row in c.execute("PRAGMA table_info(accounts)")}:
-            c.execute("ALTER TABLE accounts ADD COLUMN inbox_code TEXT")
         yield c
 
 

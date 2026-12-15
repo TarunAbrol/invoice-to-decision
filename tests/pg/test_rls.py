@@ -1,10 +1,10 @@
-"""Row-level security on a real Supabase Postgres: accounts never see each other's work. Skipped unless
+"""Row-level security on a real Supabase Postgres: companies never see each other's work; teammates share theirs. Skipped unless
 TEST_DATABASE_URL is set (a session-pooler connection string for a test project with the migrations applied)."""
 import os
 
 import pytest
 
-from engine import company_data, db, inbox, mail, pg_seed, store
+from engine import company_data, db, inbox, mail, pg_seed, store, teams
 
 DSN = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DSN, reason="TEST_DATABASE_URL not set")
@@ -17,8 +17,10 @@ def two_accounts():
     pg_seed.ensure_demo_rows()
     with db.connect(db.SHARED) as c:
         ids = [c.execute("INSERT INTO accounts (kind) VALUES ('guest') RETURNING id").fetchone()["id"] for _ in "ab"]
-    yield [db.Tenant(i) for i in ids]
+        companies = [teams.start_company(c, i, name="Wide World Importers", uses_own_data=False) for i in ids]
+    yield [db.Tenant(i, "Guest", "admin") for i in ids]
     with db.connect(db.SHARED) as c:
+        c.execute("DELETE FROM companies WHERE id IN (?, ?)", companies)
         c.execute("DELETE FROM accounts WHERE id IN (?, ?)", ids)
     db.configure_postgres(None)
 
@@ -77,9 +79,22 @@ def test_an_account_changes_only_its_own_company_profile(two_accounts):
     company_data.set_company(a, "Acme Traders Inc.")
     assert company_data.company(a)["name"] == "Acme Traders Inc."
     assert company_data.company(b)["name"] == "Wide World Importers"
+    with db.connect(db.SHARED) as c:
+        company_a = c.execute("SELECT company_id FROM members WHERE account_id = ?", (a.account_id,)).fetchone()
     with db.connect(b) as c:
-        assert c.execute("UPDATE accounts SET company_name = 'x' WHERE id = ?", (a.account_id,)).rowcount == 0
-        assert c.execute("SELECT COUNT(*) AS n FROM accounts").fetchone()["n"] == 1     # only its own row
+        assert c.execute("UPDATE companies SET name = 'x' WHERE id = ?", (company_a["company_id"],)).rowcount == 0
+        assert c.execute("SELECT COUNT(*) AS n FROM companies").fetchone()["n"] == 1    # only its own company
+
+
+def test_teammates_share_their_companys_work(two_accounts):
+    a, b = two_accounts
+    run_id = store.start_run(a, "invoice.pdf", "hash-a")
+    with db.connect(db.SHARED) as c:
+        company = c.execute("SELECT company_id FROM members WHERE account_id = ?", (a.account_id,)).fetchone()
+        c.execute("UPDATE members SET company_id = ?, role = 'clerk' WHERE account_id = ?",
+                  (company["company_id"], b.account_id))
+    clerk = db.Tenant(b.account_id, "Ben", "clerk")
+    assert [(r["id"], r["actor_name"]) for r in store.runs(clerk)] == [(run_id, "Guest")]
 
 
 def test_an_account_cannot_change_how_it_signs_in(two_accounts):
@@ -129,5 +144,8 @@ def test_removing_a_guest_removes_its_emails(two_accounts):
     a, _ = two_accounts
     inbox.keep(a, "1001", _emailed_invoice())
     with db.connect(db.SHARED) as c:                                   # what the idle-guest clean-up does
+        company = c.execute("SELECT company_id FROM members WHERE account_id = ?", (a.account_id,)).fetchone()
+        c.execute("DELETE FROM companies WHERE id = ?", (company["company_id"],))
         c.execute("DELETE FROM accounts WHERE id = ?", (a.account_id,))
-        assert c.execute("SELECT COUNT(*) AS n FROM inbox WHERE tenant_id = ?", (a.account_id,)).fetchone()["n"] == 0
+        assert c.execute("SELECT COUNT(*) AS n FROM inbox WHERE tenant_id = ?",
+                         (company["company_id"],)).fetchone()["n"] == 0
