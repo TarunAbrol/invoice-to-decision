@@ -27,15 +27,19 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | R2 | Round 2: WWI India data, storage layer, Supabase schema + RLS, company + CSV import, sign-in (email + demo guest), pages UI, blank new accounts | live on Supabase (project goodinvoice); CI green |
 | R3 | Round 3 (SPEC section 15): mixed PDFs read page by page, sample 14, email intake (per-account forwarding address on one Gmail, sample emails, PO from the email) | built on branch `v3`; rules reader 11/14, 0 false approvals |
 | R3b | AP mailbox forwards to the account's goodinvoice address (SPEC 15.9) | live |
-| R4a | US demo company (SPEC 16): Wide World Importers in San Francisco, dollars, 15% sales tax, EINs, routing numbers, US layouts | built on branch `v4` (not live); rules reader 12/14, 0 false approvals |
-| R4b | Company workspaces with Admin and Clerk roles (SPEC 17) | built on branch `v4` (not live) |
+| R4a | US demo company (SPEC 16): Wide World Importers in San Francisco, dollars, 15% sales tax, EINs, routing numbers, US layouts | live (2026-12-15); rules reader 12/14, 0 false approvals |
+| R4b | Company workspaces with Admin and Clerk roles (SPEC 17) | live (2026-12-15) |
 
-## Next (release of rounds 4a and 4b, 2026-12-15)
-- Before release (owner's OK needed): dry-run both migrations on the live project in a transaction that is rolled
-  back (check the `*_tenant_id_fkey` constraint names, a member's insert and select, another company seeing
-  nothing), then apply `20261217000001_goodinvoice_us.sql` and `20261218000001_goodinvoice_teams.sql`. The demo
-  rows reload by themselves at app start (`pg_seed.demo_is_current`). Ask whether to clear the old India-era runs.
-  Then merge `v4` to `main`.
+## Released (rounds 4a and 4b, 2026-12-15)
+- Both migrations were dry-run on the live project in a rolled-back transaction (constraint names, a member's
+  insert and select, another company seeing nothing), then applied. `v4` merged into `main`. At the owner's
+  request the old India-era runs and their ledger row were cleared, and the companies renamed Wide World Importers.
+- After the deploy, Streamlit Cloud kept the old sign-in module loaded (`'SignedIn' object has no attribute
+  'role'`) until the app was rebooted (Manage app → Reboot app). Reboot after any release that changes `ui/auth.py`.
+- Live check: guest sign-in shows "Guest · Admin"; sample 01 approved; Settings → Team shows the guest message.
+- Supabase advisor: leaked password protection is off (an Auth setting, owner's call).
+
+## Next
 - Next steps the owner set aside on 2026-12-15: assigned reviewer ("Assigned to me"), role checks in the database
   itself (a trigger and Admin-only policies), Confirm email on for invites.
 
@@ -52,7 +56,7 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
   item open. Settings → Team (`ui/tabs/team.py`); Clerks see Settings read-only and use the standard policy.
 - Migration `20261218000001_goodinvoice_teams.sql`: each account becomes a company with the same id, so no row
   moves; `tenant_id` points at companies; policies use `goodinvoice.my_company()`; accounts become server-only.
-  Not applied to live. `tests/pg` updated but not run (no test database).
+  Applied to live 2026-12-15. `tests/pg` updated but not run (no test database).
 
 ## Round 4a (2026-12-15)
 - SPEC 16. `engine/gst.py` replaced by `engine/taxid.py` (EIN shape and IRS prefix, OCR repair O/I/L/S/B/Z,
