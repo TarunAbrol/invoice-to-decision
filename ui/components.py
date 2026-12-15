@@ -1,4 +1,4 @@
-"""Reusable interface pieces: header, stage stepper, decision card, AI read details, fields table, footer.
+"""Reusable interface pieces: header, stage stepper, decision card, AI read details, fields table.
 
 Anything that came from an invoice (vendor names, numbers, messages quoting them) is HTML-escaped before it
 goes into custom HTML: a visitor could upload a PDF whose text contains markup.
@@ -20,8 +20,6 @@ from .theme import DECISION_STYLE, STATE_STYLE, icon
 
 INPUT_MODE_TEXT = {"pdf": "Read the PDF file directly", "images": "Read page images",
                    "text": "Read the text layer / OCR text"}
-FOOTER_TEXT = ("Demo data: Microsoft's Wide World Importers sample, adapted for India. "
-               "Don't upload confidential documents.")
 
 
 def esc(value) -> str:
@@ -223,7 +221,3 @@ def first_page_image(pdf_bytes: bytes) -> bytes | None:
 def empty_state(text: str) -> None:
     st.markdown(f'<div class="itd-empty">{esc(text)}</div>', unsafe_allow_html=True)
 
-
-def footer() -> None:
-    st.markdown(f'<div class="itd-footer"><span>{esc(FOOTER_TEXT)}</span>'
-                f'<span>The AI reads; the rules decide.</span></div>', unsafe_allow_html=True)

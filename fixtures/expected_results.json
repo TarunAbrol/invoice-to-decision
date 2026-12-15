@@ -69,7 +69,7 @@
           "action": "REVIEW"
         }
       ],
-      "example_headline": "Needs a person: NEC/2026/0003 from Northwind Electric Cars. This invoice (Rs 4,21,600) takes PO-2026-0015 to Rs 14,22,475 against a PO value of Rs 11,32,625: over by Rs 2,89,850 (tolerance Rs 1,000).",
+      "example_headline": "Needs review: NEC/2026/0003 from Northwind Electric Cars. This invoice (Rs 4,21,600) takes PO-2026-0015 to Rs 14,22,475 against a PO value of Rs 11,32,625: over by Rs 2,89,850 (tolerance Rs 1,000).",
       "notes": "Second part-bill on PO-2026-0015 (32 coupes, only 30 were left). After 03 is approved it takes the PO to Rs 14,22,475: over by Rs 2,89,850. Run alone (without 03) it is over by Rs 26,350. Either way REVIEW, with options (a)/(b)/(c).",
       "optional_check_ids": [],
       "confidence_range": [
@@ -290,7 +290,7 @@
         }
       ],
       "optional_check_ids": [],
-      "example_headline": "Needs a person: this invoice from A Datum Corporation. Missing: invoice_number.",
+      "example_headline": "Needs review: this invoice from A Datum Corporation. Missing: invoice_number.",
       "notes": "No invoice number printed at all. Every reader must return null (an AI that invents a number fails this test). Decision REVIEW: 'Missing: invoice_number'."
     }
   ]

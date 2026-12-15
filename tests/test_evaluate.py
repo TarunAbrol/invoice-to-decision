@@ -172,7 +172,7 @@ def test_plain_english_uses_the_measured_numbers():
                                                                             misses_to_person=3)},
              {"reader": "claude-haiku", "label": "Claude Haiku 5.5", "summary": summary(cost_per_invoice=0.00081)}]
     assert evaluate.plain_english(evals) == (
-        "Rules alone handle all 9 familiar invoices but send 3 of the 4 unfamiliar ones to a person. "
+        "Rules alone handle all 9 familiar invoices but send 3 of the 4 unfamiliar ones for review. "
         "Claude Haiku 5.5 reads all 13 correctly at about $0.00081 per invoice.")
 
 

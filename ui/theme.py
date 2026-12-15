@@ -149,10 +149,6 @@ col.itd-col-outcome { width: 27%; }
 table.itd-rules td:first-child { white-space: normal; width: auto; }
 table.itd-how td.itd-num { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; width: 1%; }
 
-/* footer */
-.itd-footer { margin-top: 2.2rem; padding-top: .9rem; border-top: 1px solid var(--itd-line); color: var(--itd-muted);
-  font-size: .8rem; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-
 @media (max-width: 720px) {
   .block-container { padding-left: .8rem; padding-right: .8rem; padding-top: .8rem; }
   .itd-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }

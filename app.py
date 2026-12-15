@@ -12,7 +12,7 @@ import streamlit as st
 from engine import company_data
 from engine.reader import ocr_available
 from ui import auth, picker, theme
-from ui.components import footer, header
+from ui.components import header
 
 st.set_page_config(page_title="Invoice to Decision", page_icon=":material/receipt_long:", layout="wide")
 theme.apply()
@@ -54,6 +54,5 @@ with st.sidebar:
 header(picker.reader_label(picker.selected_model_id()), ocr_ok=ocr_available(),
        company=company_data.company(who.workspace)["name"])
 if who.kind == "guest":
-    st.caption(":material/info: Exploring as a guest. Create an account (in the sidebar) to keep your work.")
+    st.caption(":material/info: Guest session. Create an account in the sidebar to save your work.")
 page.run()
-footer()

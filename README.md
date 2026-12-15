@@ -4,7 +4,7 @@
 checks it against the vendor master, the purchase orders and the payment ledger, and returns **Approve**,
 **Needs review**, **Reject** or **Hold**, with the reasons, the next action and, when the vendor has to fix
 something, the email to send. An AI model of your choice reads the invoice; the rules make every decision.
-Invoices that need a person wait on the Review page, every action is logged, and Model accuracy (in Settings)
+Invoices that need review wait on the Review page, every action is logged, and Model accuracy (in Settings)
 measures how well each reader does.
 
 People sign in with email and password, or try the demo as a guest. Each account's data is kept apart by
@@ -27,7 +27,7 @@ PDF ─► Read ─► Extract ─► Validate ─► Vendor & bank ─► Dupli
 ```
 
 Every check returns an outcome and, if it matters, an action. The strictest action wins:
-**Hold** (fraud risk) > **Reject** (the vendor must fix it) > **Review** (a person decides) > **Approve**.
+**Hold** (fraud risk) > **Reject** (the vendor must fix it) > **Review** (a reviewer decides) > **Approve**.
 
 | Stage | Checks | If a check fails |
 |---|---|---|
@@ -41,7 +41,7 @@ Every check returns an outcome and, if it matters, an action. The strictest acti
 
 The **How it works** tab in the app shows the same rules, the confidence factors and the decision order.
 
-Invoices that need a person go to the **Work queue**, where each action (release, approve part of it, mark the
+Invoices that need review go to the **Work queue**, where each action (release, approve part of it, mark the
 vendor email sent, and so on) needs a written reason and is kept in the run's audit trail. The **Dashboard**
 totals the workspace: invoices processed, the share auto-approved, value approved, value blocked by a hold,
 duplicates prevented, AI spend and an estimate of hours saved (auto-approvals × 6 minutes, an assumption you
@@ -57,10 +57,10 @@ can change in the sidebar).
   accuracy check (9/9 familiar invoices, no false approvals); its `passed_eval` date records that.
 - **Every AI output is checked.** The reply must match a strict JSON schema; an invalid reply gets one chance
   to correct itself. The fields are then cross-checked with the rules reader: if they disagree on the invoice
-  number, PO or amounts, a person decides. If the model is unavailable, out of quota or wrong twice, the rules
+  number, PO or amounts, the invoice goes to review. If the model is unavailable, out of quota or wrong twice, the rules
   reader is used and the run says why. A run never fails because of the AI.
 - **The AI never decides.** It can also draft an email to the vendor (shown only if every amount and number
-  in it comes from the invoice) and suggest a PO for a person to accept (checked by the same PO and amount
+  in it comes from the invoice) and suggest a PO for a reviewer to accept (checked by the same PO and amount
   rules before it is shown, and again before anything is approved).
 
 ## The sample invoices
@@ -95,11 +95,11 @@ matrix and per-field results):
 |---|---|---|---|---|---|---|---|
 | Rules + OCR, no AI | 9/9 | 1/4 | 10/13 | 0 | 92% | 0.15 s | free |
 
-Rules alone handle every familiar invoice and send the unfamiliar ones to a person, never approving one they
+Rules alone handle every familiar invoice and send the unfamiliar ones for review, never approving one they
 can't read. AI readers are scored the same way once their keys are set (`--reader claude-haiku`, or any id
 from `config/models.toml`), and their results are added to the Accuracy tab's comparison. With an AI reader the
 target is 13/13 with no false approvals. One note: where Tesseract misreads sample 12's photo (version 5.4 does),
-the cross-check sees a disagreement and sends it to a person, so even a perfect AI reader scores 12/13 there.
+the cross-check sees a disagreement and sends it for review, so even a perfect AI reader scores 12/13 there.
 That is the safe outcome.
 
 ## Run it locally
@@ -112,7 +112,7 @@ streamlit run app.py                 # opens http://localhost:8501
 ```
 
 - **OCR for scanned PDFs:** install Tesseract (`brew install tesseract`, `sudo apt install tesseract-ocr`, or
-  the UB Mannheim build on Windows). Without it, scans are read by the AI reader, or go to a person.
+  the UB Mannheim build on Windows). Without it, scans are read by the AI reader, or go to review.
 - **AI readers:** set the keys you have as environment variables or in `.streamlit/secrets.toml` (never
   committed): `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`.
   Optional: `AI_DEFAULT_MODEL` (e.g. `claude-haiku`), `AI_DAILY_LIMIT` (fresh AI calls per day, default 200),

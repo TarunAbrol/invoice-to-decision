@@ -120,7 +120,7 @@ def _sign_in_page() -> None:
     _, middle, _ = st.columns([1, 1.3, 1])
     with middle:
         st.title("Invoice to Decision")
-        st.caption("Supplier invoices checked against your purchase orders and decided in seconds.")
+        st.caption("Check supplier invoices against your purchase orders.")
         sign_in, create = st.tabs(["Sign in", "Create account"])
         with sign_in:
             _sign_in_form()
@@ -130,8 +130,7 @@ def _sign_in_page() -> None:
         if st.button("Try the demo", key="try_demo", icon=":material/play_arrow:", width="stretch"):
             account, token = accounts.create_guest()
             _start(account, token)
-        st.caption("No sign-up needed. Explore with sample invoices from Wide World Importers India. "
-                   "Forgot your password? Password resets aren't available yet.")
+        st.caption("Explore with sample data, no account needed. Password reset is not yet available.")
 
 
 def _sign_in_form() -> None:

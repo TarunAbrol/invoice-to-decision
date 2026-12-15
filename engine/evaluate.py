@@ -261,7 +261,7 @@ def _reader_sentence(ev: dict) -> str:
     if rules and s["correct_core"] == s["n_core"] and s["false_approvals"] == 0 and unseen_missed \
             and s["misses_to_person"] == unseen_missed:
         return (f"Rules alone handle all {s['n_core']} familiar invoices but send {unseen_missed} of the "
-                f"{s['n_unseen']} unfamiliar ones to a person.")
+                f"{s['n_unseen']} unfamiliar ones for review.")
     if s["correct_total"] == s["n_total"]:
         text = f"{name} {'decide' if rules else 'reads'} all {s['n_total']} correctly"
     else:

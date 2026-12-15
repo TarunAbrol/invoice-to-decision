@@ -10,7 +10,7 @@ from engine import pipeline
 
 from ..components import card_title, decision_chip, esc
 
-AI_LINE = "The AI reads; the rules decide. Any model can be plugged in."
+AI_LINE = "AI models extract the invoice fields. Every decision is made by the rules."
 
 STAGES_DOT = """
 digraph {
@@ -105,12 +105,12 @@ def render() -> None:
         with st.container(key="card-how-decide"):
             card_title("How the decision is chosen")
             st.markdown("Every check that fails asks for an action. The strongest action wins: a fraud signal "
-                        "always beats a vendor error, which beats a question for a person.")
+                        "always beats a vendor error, which beats a request for review.")
             st.markdown(_priority_html(), unsafe_allow_html=True)
         with st.container(key="card-how-confidence"):
             card_title("Read confidence")
             st.markdown(f"Confidence starts at 100% and is multiplied down for each reason to doubt the read. "
-                        f"An invoice that would be approved goes to a person instead when confidence is below "
+                        f"An invoice that would be approved goes to review instead when confidence is below "
                         f"{pipeline.MIN_CONFIDENCE:.0%}.")
             st.markdown(_confidence_html(), unsafe_allow_html=True)
             st.caption(f"High: {pipeline.HIGH_CONFIDENCE:.0%} or more. Medium: {pipeline.MEDIUM_CONFIDENCE:.0%} or "
@@ -121,11 +121,11 @@ def render() -> None:
         st.markdown(
             "- An AI model reads the invoice (the PDF, page images or text) into a strict set of fields. Its "
             "output is validated against a schema, gets one chance to correct itself, and is cross-checked "
-            "against the rules reader: if the two disagree on the number, PO or amounts, a person decides.\n"
+            "against the rules reader: if the two disagree on the number, PO or amounts, the invoice goes to review.\n"
             "- If the AI is unavailable, out of quota or returns something invalid, the rules reader is used "
             "and the run says why. A run never fails because of the AI.\n"
             "- The AI never approves, rejects or holds anything. It can also draft a vendor email (checked so it "
-            "only uses figures from the invoice) and suggest a PO for a person to accept (checked by the rules).\n"
+            "only uses figures from the invoice) and suggest a PO for a reviewer to accept (checked by the rules).\n"
             "- Models are listed in `config/models.toml`: adding one is one block of settings. Each is scored on "
             "Settings → Model accuracy before visitors see it.")
     with st.container(key="card-how-rules"):
@@ -133,3 +133,4 @@ def render() -> None:
         for stage, checks in RULES.items():
             st.markdown(f'<div class="itd-section">{esc(stage)}</div>', unsafe_allow_html=True)
             st.markdown(_rules_html(checks), unsafe_allow_html=True)
+    st.caption("Sample data: Microsoft Wide World Importers (MIT licence), adapted for India.")

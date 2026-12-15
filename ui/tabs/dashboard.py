@@ -62,10 +62,9 @@ def _kpi_cards(k: dict, minutes_per_invoice: float) -> None:
     top = st.columns(4)
     top[0].metric("Invoices processed", k["processed"], border=True)
     top[1].metric("Auto-approved", pct, border=True,
-                  help=f"{k['auto_approved']} of {k['processed']} invoices approved by the rules with no person "
-                       f"involved.")
+                  help=f"{k['auto_approved']} of {k['processed']} invoices approved by the rules without manual review.")
     top[2].metric("Open in work queue", k["open_in_queue"], border=True,
-                  help="Held, review and reject decisions still waiting for a person.")
+                  help="Invoices on hold, in review or rejected, awaiting action.")
     top[3].metric("Hours saved", _time_saved(k["hours_saved"]), border=True,
                   help=f"Estimate: {k['auto_approved']} auto-approved invoices × {minutes_per_invoice:g} minutes a "
                        f"person would spend on each. The minutes are an assumption; change them in the sidebar.")
@@ -85,7 +84,7 @@ def render(db: Path, minutes_per_invoice: float = kpis.MINUTES_PER_INVOICE) -> N
     done = runs[runs["decision"].notna()] if not runs.empty else runs
     if done.empty:
         with st.container(key="card-dash-empty"):
-            empty_state("No runs yet. Process an invoice on the first tab and it will appear here.")
+            empty_state("No invoices processed yet.")
         return
 
     _kpi_cards(kpis.workspace_kpis(db, minutes_per_invoice), minutes_per_invoice)
@@ -93,9 +92,9 @@ def render(db: Path, minutes_per_invoice: float = kpis.MINUTES_PER_INVOICE) -> N
 
     left, right = st.columns([0.62, 0.38], gap="medium")
     with left, st.container(key="card-dash-queue"):
-        card_title("Waiting for a person")
+        card_title("Awaiting review")
         if waiting.empty:
-            empty_state("Nothing waiting for a person.")
+            empty_state("No invoices awaiting review.")
         else:
             _runs_table(waiting[["id", "decision", "vendor", "invoice_number", "total", "headline"]])
             st.caption("Resolve these on the Review page.")

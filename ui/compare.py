@@ -90,7 +90,7 @@ def _run(pdf_bytes: bytes, name: str, policy: Policy, selected: list[str]) -> No
             return
         except Exception:                    # a bug must never show a visitor a traceback
             logging.getLogger(__name__).exception("Compare failed for %s", name)
-            status.update(label="Something went wrong while comparing. Nothing was approved; try again.",
+            status.update(label="Comparison failed. Nothing was approved. Try again.",
                           state="error")
             return
         status.update(label=f"Compared {len(columns)} readers on {name}", state="complete")
@@ -118,7 +118,7 @@ def render(pdf_bytes: bytes | None, name: str | None, policy: Policy, go: bool) 
 
         result = st.session_state.get("compare")
         if not result:
-            empty_state("Pick an invoice and the readers, then press Compare readers.")
+            empty_state("Select an invoice and the readers to compare.")
             return
         columns = result["columns"]
         st.caption(f"Results for {result['name']}. Each reader ran on fresh demo data; your workspace is unchanged.")

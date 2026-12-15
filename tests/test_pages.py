@@ -89,7 +89,8 @@ def test_a_new_account_sees_no_invoices_until_it_is_set_up(blank_app):
     assert "sample" not in [s.key for s in blank_app.selectbox]
     assert not blank_app.file_uploader
     assert '<div class="itd-tagline">Accounts payable</div>' in header_tagline(blank_app)   # no company yet
-    assert any("Settings" in i.value for i in blank_app.info)
+    assert any("import your suppliers and purchase orders" in i.value for i in blank_app.info)
+    assert [link.label for link in blank_app.page_link] == ["Go to Settings"]
 
 
 @pytest.mark.parametrize("name", PAGES)

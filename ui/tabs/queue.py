@@ -44,7 +44,7 @@ def _preview(file_hash: str | None) -> None:
     if image:
         st.image(image, width="stretch")
     else:
-        st.caption("Preview isn't kept for uploaded files.")
+        st.caption("No preview for uploaded files.")
 
 
 def _counts(items: list[dict]) -> None:
@@ -88,7 +88,7 @@ def _form(db: Path, item: dict, suggestion: dict | None, policy: Policy) -> None
             st.caption(f"Accept suggestion re-runs the PO and amount checks with {suggestion['po_number']} and "
                        "approves only if they all pass.")
         reason = st.text_area("Reason", key=f"reason-{run_id}", max_chars=500, height=80,
-                              placeholder="Why? (at least 5 characters; kept in the audit trail)")
+                              placeholder="Reason (at least 5 characters, recorded in the audit trail)")
         confirmed = False
         if "release" in actions:
             confirmed = st.checkbox(queue.RELEASE_CONFIRMATION, key=f"confirm-{run_id}")
@@ -112,8 +112,7 @@ def render(db: Path, policy: Policy) -> None:
     _flash()
     if not items:
         with st.container(key="card-queue-empty"):
-            empty_state("Nothing waiting for a person. Invoices sent for review, put on hold, or rejected "
-                        "with a vendor email to send will appear here.")
+            empty_state("No invoices awaiting review.")
         return
     items.sort(key=lambda i: (QUEUE_ORDER.index(i["decision"]), i["run_id"]))
     for item in items:

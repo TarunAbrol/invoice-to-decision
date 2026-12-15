@@ -21,8 +21,7 @@ from ..assist_panel import ai_draft
 from ..components import (ai_read_panel, card_title, chip, decision_card, fields_view, first_page_image, pending_steps,
                           stepper_html, steps_from_result)
 
-RUN_FAILED = ("Something went wrong while processing this invoice. Nothing was approved or added to the "
-              "ledger. Try again, or choose another reader.")
+RUN_FAILED = "Processing failed. Nothing was approved or added to the ledger. Try again or choose another reader."
 log = logging.getLogger(__name__)
 
 SAMPLES = {
@@ -65,6 +64,7 @@ def _choose_invoice(own_data: bool) -> tuple[bytes | None, str | None]:
     if not _passcode_ok():
         return None, None
     upload = st.file_uploader("Invoice PDF", type=["pdf"], key="upload")
+    st.caption("Files are read by the selected AI provider. Don't upload confidential documents.")
     return (upload.getvalue(), upload.name) if upload else (None, None)
 
 
@@ -87,10 +87,9 @@ def _setup_card() -> None:
     """A new account has no company or suppliers yet, so there is nothing to check an invoice against."""
     with st.container(key="card-setup"):
         card_title("Set up your workspace")
-        st.info("Add your company and import your suppliers and purchase orders in Settings. Then upload "
-                "supplier invoices here. To try the sample invoices first, switch to the demo company there.",
-                icon=":material/settings:")
-        st.page_link("ui/pages/settings.py", label="Open Settings", icon=":material/arrow_forward:")
+        st.info("Add your company details and import your suppliers and purchase orders to start processing "
+                "invoices. To try the sample invoices, switch to the demo company.", icon=":material/settings:")
+        st.page_link("ui/pages/settings.py", label="Go to Settings", icon=":material/arrow_forward:")
 
 
 def render(db: Path, policy: Policy, pace: float) -> None:
@@ -101,7 +100,7 @@ def render(db: Path, policy: Policy, pace: float) -> None:
     _reader_bar()
     if not ocr_available():
         st.info("OCR not available on this server: scanned invoices are read by the AI reader, "
-                "or sent to a person when no AI reader is selected.", icon=":material/info:")
+                "or sent for review when no AI reader is selected.", icon=":material/info:")
 
     left, right = st.columns([0.4, 0.6], gap="medium")
     with left, st.container(key="card-input"):

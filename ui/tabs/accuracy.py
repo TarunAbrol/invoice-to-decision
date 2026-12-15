@@ -122,8 +122,7 @@ def _detail(evals: list[dict]) -> None:
             shown = matrix.rename(index=names, columns=names)        # friendly labels, same cells
             colours = _shade(matrix).rename(index=names, columns=names)
             st.dataframe(shown.style.apply(lambda _: colours, axis=None), width="stretch")
-            st.caption("Green: right. Amber: wrong but sent to a person. Red: approved when it should not "
-                       "have been (a false approval).")
+            st.caption("Green: correct. Amber: incorrect, sent for review. Red: approved in error (a false approval).")
         with right:
             st.markdown('<div class="itd-section">Field accuracy</div>', unsafe_allow_html=True)
             st.altair_chart(_field_chart(ev["results"]), width="stretch")
@@ -154,14 +153,14 @@ def render() -> None:
     evals = _latest_per_reader(st.session_state.get("eval_shown"))
     if not evals:
         with st.container(key="card-acc-empty"):
-            empty_state("No evaluations yet. Pick the readers above and run one.")
+            empty_state("No evaluations yet.")
         return
     with st.container(key="card-acc-results"):
         card_title("Results")
         st.markdown(f'<div class="itd-callout" style="border-color:#2457d6">{esc(evaluate.plain_english(evals))}'
                     f'</div>', unsafe_allow_html=True)
         st.dataframe(pd.DataFrame(evaluate.table_rows(evals)), hide_index=True, width="stretch")
-        st.caption("Core: samples 01–09. Unseen: new layouts 10–13. False approvals should always be 0.")
+        st.caption("Core: samples 01–09. Unseen layouts: 10–13. False approvals must be zero.")
         st.download_button("Download results (CSV)", results_csv(evals), file_name="accuracy_results.csv",
                            mime="text/csv", icon=":material/download:")
     _detail(evals)

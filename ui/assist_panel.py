@@ -79,5 +79,5 @@ def po_suggestion(db: Path, item: dict, model_id: str | None, policy: Policy) ->
     if suggestion:
         st.info(f"Suggested: {suggestion['po_number']}. Reason: {suggestion['reason']}", icon=":material/lightbulb:")
     else:
-        st.caption("No suggestion: the AI found no PO that passes the PO and amount checks.")
+        st.caption("No matching PO found.")
     return suggestion

@@ -137,8 +137,8 @@ def reader_picker() -> None:
             st.markdown(f'<div class="itd-section">{esc(title)}</div>', unsafe_allow_html=True)
             st.radio(title, ids, key=key, format_func=option_label, label_visibility="collapsed",
                      captions=["  ·  ".join(badges(c)) for c in ids], on_change=_sync, args=(key,))
-        st.caption("The AI only reads the invoice. The rules make every decision, and the rules reader "
-                   "always runs as a cross-check.")
+        st.caption("AI readers extract the invoice fields. Every decision is made by the rules, and the rules "
+                   "reader always runs as a cross-check.")
         if choices == [NONE]:
             st.caption("No AI reader is configured on this server yet.")
 

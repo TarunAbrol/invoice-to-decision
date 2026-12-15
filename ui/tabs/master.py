@@ -15,7 +15,7 @@ def render(db: Path) -> None:
     vendors_tab, po_tab, ledger_tab = st.tabs(["Suppliers", "Purchase orders", "AP ledger"])
     with vendors_tab, st.container(key="card-master-vendors"):
         card_title("Suppliers")
-        st.caption("The only bank details the app will pay to. Changes never come from an invoice.")
+        st.caption("Approved supplier records. Bank details are never taken from an invoice.")
         vendors = store.vendors(db)
         if not vendors:   # a new account: nothing to show until it imports its own
             st.info("No suppliers yet. Import yours in Settings.", icon=":material/upload_file:")
@@ -44,7 +44,7 @@ def render(db: Path) -> None:
         card_title("AP ledger (approved and paid)")
         ledger = store.ledger(db)
         if not ledger:
-            st.info("No approved invoices yet. Each invoice the app approves is added here.")
+            st.info("No approved invoices yet.")
         else:
             st.dataframe(pd.DataFrame(ledger), hide_index=True, width="stretch", column_config={
                 "id": st.column_config.NumberColumn("#", format="%d", width="small"), "vendor_id": "Vendor",

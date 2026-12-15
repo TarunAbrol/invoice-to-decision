@@ -31,7 +31,7 @@ CONFIDENCE_FACTORS = [
     ("Read by OCR or from a page image, not a text layer", OCR_FACTOR),
     ("Vendor GSTIN valid only after fixing OCR misreads", GSTIN_REPAIRED_FACTOR),
     ("No PO printed: PO inferred from amount and items", PO_INFERRED_FACTOR),
-    ("AI and rules readers disagree (also sent to a person)", DISAGREE_FACTOR),
+    ("AI and rules readers disagree (also sent for review)", DISAGREE_FACTOR),
     ("Rules reader could not confirm a field the AI read", UNCONFIRMED_FACTOR),
 ]
 STAGES = ["Read document", "Extract fields", "Validate invoice", "Verify vendor & bank",
@@ -109,7 +109,7 @@ def run(pdf_bytes: bytes, file_name: str, policy: Policy | None = None, *, db: P
             how = "No text layer and no OCR available: the AI reader will read the page image directly"
         elif rd.method == "none":
             checks.append(rules.chk("read", "Readable", "fail", "No text found and no LLM to read the image. "
-                                    "Needs a person or a better scan.", "REVIEW"))
+                                    "Needs review or a clearer scan.", "REVIEW"))
         return (f"{how}{conf}. {rd.pages} page(s), {len(rd.text)} characters.", checks,
                 {"method": rd.method, "pages": rd.pages, "chars": len(rd.text), "ocr_confidence": rd.ocr_confidence,
                  "file_hash": rd.file_hash[:16], "text": rd.text[:4000]})
@@ -268,7 +268,7 @@ def _explain(decision, f, v, po, po_info, acts, company_name):
     # REVIEW
     main = [c for c in acts if c["action"] == "REVIEW"]
     first = main[0]["message"].split(". ")[0].rstrip(".")
-    head = f"Needs a person: {inv} from {vend}. {first}."
+    head = f"Needs review: {inv} from {vend}. {first}."
     # only the over-billing failure carries over_by/remaining; "no subtotal read" is also an amount check
     over = next((c for c in main if c["id"] == "amount" and "over_by" in c["data"]), None)
     if over:
