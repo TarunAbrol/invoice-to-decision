@@ -107,7 +107,10 @@ def check(db, connect=None) -> str | None:
             continue
         # Gmail's search found it, but it is kept only if it was sent to this account's own address
         if own_address.lower() in email.recipients:
-            keep(db, message_id, email)
+            try:
+                keep(db, message_id, email)
+            except Exception as e:                                 # nor must one the database refuses
+                log.warning("Could not keep an email: %s", type(e).__name__)
     return None
 
 

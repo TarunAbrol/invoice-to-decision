@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from engine import company_data, db, gst, pg_seed, store
+from engine import company_data, db, gst, inbox, mail, pg_seed, store
 
 DSN = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DSN, reason="TEST_DATABASE_URL not set")
@@ -98,3 +98,36 @@ def test_an_import_stays_in_its_account(two_accounts):
     assert len(store.vendors(b)) == 13 and len(store.vendors(a)) == 2
     company_data.use_demo_data(a)
     assert len(store.vendors(a)) == 13
+
+
+def _emailed_invoice() -> mail.ParsedEmail:
+    from email.message import EmailMessage
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = "Asha <asha@example.com>", "ap-inbox@example.com", "Invoice LIT/2026/0300"
+    m.set_content("Invoice attached.")
+    m.add_attachment(b"%PDF-1.4 an invoice", maintype="application", subtype="pdf", filename="invoice.pdf")
+    return mail.parse_email(m.as_bytes())
+
+
+def test_an_account_never_sees_or_changes_another_accounts_emails(two_accounts):
+    import psycopg
+
+    a, b = two_accounts
+    inbox.keep(a, "1001", _emailed_invoice())
+    [kept] = [i for i in inbox.items(a) if not i["sample"]]
+    assert [i for i in inbox.items(b) if not i["sample"]] == [] and inbox.known_ids(b) == set()
+    assert inbox.pdf(b, kept["key"]) is None and inbox.pdf_by_hash(b, kept["file_hash"]) is None
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):            # kept emails are never edited
+        with db.connect(b) as c:
+            c.execute("UPDATE inbox SET sender = 'x'")
+    with db.connect(b) as c:
+        assert c.execute("DELETE FROM inbox WHERE message_id = '1001'").rowcount == 0
+    assert inbox.known_ids(a) == {"1001"}
+
+
+def test_removing_a_guest_removes_its_emails(two_accounts):
+    a, _ = two_accounts
+    inbox.keep(a, "1001", _emailed_invoice())
+    with db.connect(db.SHARED) as c:                                   # what the idle-guest clean-up does
+        c.execute("DELETE FROM accounts WHERE id = ?", (a.account_id,))
+        assert c.execute("SELECT COUNT(*) AS n FROM inbox WHERE tenant_id = ?", (a.account_id,)).fetchone()["n"] == 0

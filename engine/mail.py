@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import timezone
 from email import policy
+from email.header import decode_header, make_header
 from email.message import EmailMessage
 from email.utils import getaddresses, parsedate_to_datetime
 
@@ -80,7 +81,7 @@ def _attachments(message: EmailMessage) -> list[Attachment]:
         if len(out) == MAX_PDFS:
             break
         data = part.get_payload(decode=True) or b""
-        name = part.get_filename() or "attachment.pdf"
+        name = _line(part.get_filename() or "") or "attachment.pdf"
         # a PDF this big is not an invoice we should hold in the database
         if len(data) > MAX_PDF_BYTES:
             out.append(Attachment(name, None, f"Larger than {MAX_PDF_BYTES // (1024 * 1024)} MB"))
@@ -92,6 +93,20 @@ def _attachments(message: EmailMessage) -> list[Attachment]:
 def _attached_emails(message: EmailMessage) -> list[EmailMessage]:
     """Emails attached to this one (a forward sent as an attachment)."""
     return [part.get_payload()[0] for part in message.walk() if part.get_content_type() == "message/rfc822"]
+
+
+def _line(text: str) -> str:
+    """Header text as one line: line breaks would let a subject or name break out of the app's HTML, and the
+    database refuses NUL characters."""
+    return " ".join(text.replace("\x00", "").split())
+
+
+def _headers(message: EmailMessage, name: str) -> list[str]:
+    """Every value of one header as text. A malformed one (a line break inside a name) is read from its raw form."""
+    try:
+        return [str(v) for v in message.get_all(name, [])]
+    except ValueError:
+        return [str(make_header(decode_header(v))) for k, v in message.raw_items() if k.lower() == name.lower()]
 
 
 def _received_at(message: EmailMessage) -> str:
@@ -106,15 +121,16 @@ def parse_email(raw: bytes) -> ParsedEmail:
     message = email.message_from_bytes(raw, policy=policy.default)
     body = _text_of(message)
     # A forward sent as an attachment has its subject and text inside the attached email: search those too.
-    searched = [str(message["Subject"] or ""), body]
+    subject = _line(" ".join(_headers(message, "Subject")))
+    searched = [subject, body]
     for inner in _attached_emails(message):
-        searched += [str(inner["Subject"] or ""), _text_of(inner)]
-    headers = [str(v) for name in ("Delivered-To", "To", "Cc") for v in message.get_all(name, [])]
+        searched += [" ".join(_headers(inner, "Subject")), _text_of(inner)]
+    headers = [v for name in ("Delivered-To", "To", "Cc") for v in _headers(message, name)]
     return ParsedEmail(
-        sender=str(message["From"] or ""),
-        subject=str(message["Subject"] or ""),
+        sender=_line(" ".join(_headers(message, "From"))),
+        subject=subject,
         received_at=_received_at(message),
-        body=body[:BODY_CHARS],
+        body=body.replace("\x00", "")[:BODY_CHARS],
         recipients=[address.lower() for _, address in getaddresses(headers) if address],
         attachments=_attachments(message),
         po_refs=po_references("\n".join(searched)),

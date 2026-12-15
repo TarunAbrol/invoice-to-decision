@@ -105,3 +105,29 @@ def test_po_references_are_found_and_normalised_once_each_in_order():
 
 def test_a_long_body_is_cut_to_2000_characters():
     assert len(mail.parse_email(make(body="x" * 5000).as_bytes()).body) == mail.BODY_CHARS
+
+
+def test_a_nul_character_never_reaches_the_database():
+    # Postgres text refuses NUL: one such email would otherwise fail every Check mail until it aged out.
+    raw = make(body="Invoice\x00 attached", pdfs=()).as_bytes().replace(
+        b"Subject: Invoice", b"Subject: Inv\x00oice")
+    m = make(pdfs=())
+    m.add_attachment(PDF, maintype="application", subtype="pdf", filename="x.pdf")
+    m.get_payload()[1].replace_header("Content-Disposition", "attachment; filename*=utf-8''inv%00oice.pdf")
+    e, a = mail.parse_email(raw), mail.parse_email(m.as_bytes())
+    assert "\x00" not in e.body + e.subject + e.sender
+    assert [x.file_name for x in a.attachments] == ["invoice.pdf"]
+
+
+def test_a_subject_with_line_breaks_is_one_line_of_plain_text():
+    # A blank line in a subject would end the app's HTML block and let the rest render as markdown (a link).
+    raw = make(subject="placeholder").as_bytes().replace(
+        b"Subject: placeholder", b"Subject: =?utf-8?q?Invoice=0D=0A=0D=0A[Verify bank](https://phish.example)?=")
+    assert mail.parse_email(raw).subject == "Invoice [Verify bank](https://phish.example)"
+
+
+def test_a_sender_name_with_a_line_break_is_read_as_one_line():
+    # Python's parser refuses a line break inside an address: read the raw header instead of losing the email.
+    raw = make().as_bytes().replace(b"From: Asha Rao <asha@litware.example>",
+                                    b"From: =?utf-8?q?Asha=0D=0A=0D=0ARao?= <asha@litware.example>")
+    assert mail.parse_email(raw).sender == "Asha Rao <asha@litware.example>"

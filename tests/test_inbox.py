@@ -113,3 +113,19 @@ def test_a_kept_pdf_can_be_found_by_its_hash_for_the_review_preview(fresh_db):
     assert inbox.pdf_by_hash(fresh_db, file_sha256(PDF)) == PDF
     assert inbox.pdf_by_hash(fresh_db, "0" * 64) is None
     assert inbox.pdf_by_hash(fresh_db, None) is None
+
+
+def test_an_email_that_cannot_be_kept_does_not_stop_the_others(fresh_db, configured, monkeypatch, caplog):  # noqa: F811
+    mine = f"ap-inbox+{inbox.code(fresh_db)}@example.com"
+    gmail = FakeGmail({1: ("1001", message(mine)), 2: ("1002", message(mine, subject="Invoice LIT/2026/0301"))})
+    real_keep = inbox.keep
+
+    def keep(db, message_id, email):
+        if message_id == "1002":                     # the newest comes first: make it the one that fails
+            raise ValueError("A string literal cannot contain NUL (0x00) characters.")
+        return real_keep(db, message_id, email)
+
+    monkeypatch.setattr(inbox, "keep", keep)
+    assert inbox.check(fresh_db, connect=lambda: gmail) is None
+    assert inbox.known_ids(fresh_db) == {"1001"}
+    assert "ValueError" in caplog.text and "NUL" not in caplog.text   # the kind of failure only
