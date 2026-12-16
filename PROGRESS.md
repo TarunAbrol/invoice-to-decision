@@ -29,14 +29,18 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | R3b | AP mailbox forwards to the account's goodinvoice address (SPEC 15.9) | live |
 | R4a | US demo company (SPEC 16): Wide World Importers in San Francisco, dollars, 15% sales tax, EINs, routing numbers, US layouts | live (2026-12-15); rules reader 12/14, 0 false approvals |
 | R4b | Company workspaces with Admin and Clerk roles (SPEC 17) | live (2026-12-15) |
-| R4c | Send to vendor: drafted vendor emails open in the person's mail app (SPEC 18) | built on branch `send-to-vendor` (not live) |
+| R4c | Send to vendor: drafted vendor emails open in the person's mail app (SPEC 18) | live (2026-12-16) |
 
 ## Send to vendor (2026-12-16)
 - SPEC 18, owner's choices: the button goes on vendor emails only (not team invites); the address is the sender
   of the email the invoice came in, blank otherwise. `engine/compose.py` builds the `mailto:` link
   (`tests/test_compose.py`); `ui/components.send_button` is used by the decision card, the AI draft and the
-  queue's after-Reject email. No database change. To release: merge `send-to-vendor` into `main`, then check on
-  the live site that the button opens a mail window from inside Streamlit Cloud's frame.
+  queue's after-Reject email. No database change. Released 2026-12-16 (no reboot needed). Live check: sample
+  08 shows Send to vendor with the right subject and message; the app's frame allows popups that escape the
+  sandbox, so the link opens outside it. Whether a mail window appears depends on the computer's default mail app.
+- Next (owner to decide): an AI agent in the product, for example one that investigates a review item (searches
+  the forwarded mail, looks up the PO and ledger, re-runs the rules) and drafts the reply, with no power to
+  decide anything.
 
 ## Released (rounds 4a and 4b, 2026-12-15)
 - Both migrations were dry-run on the live project in a rolled-back transaction (constraint names, a member's
