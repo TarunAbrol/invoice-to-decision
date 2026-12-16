@@ -286,7 +286,8 @@ def _explain(decision, f, v, po, po_info, acts, company_name):
     # REVIEW
     main = [c for c in acts if c["action"] == "REVIEW"]
     first = main[0]["message"].split(". ")[0].rstrip(".")
-    head = f"Needs review: {inv} from {vend}. {first}."
+    # a name ending in "Inc." already ends the sentence
+    head = f"Needs review: {inv} from {vend if vend.endswith('.') else vend + '.'} {first}."
     # only the over-billing failure carries over_by/remaining; "no subtotal read" is also an amount check
     over = next((c for c in main if c["id"] == "amount" and "over_by" in c["data"]), None)
     if over:

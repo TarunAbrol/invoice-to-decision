@@ -19,6 +19,21 @@ company to try the sample invoices.
 
 ![The Process invoice page: a sample invoice, the live run of the seven stages and the decision](docs/process.png)
 
+## Edge cases it was built for
+
+Four realistic situations where the process has to behave differently from the happy path. Each has a sample
+invoice to try (How it works in the app explains them too):
+
+| Edge case | Why an AP team cares | What the process does | Try |
+|---|---|---|---|
+| **One PO split across invoices, and the second overshoots** | Each invoice looks fine alone; only the PO's running balance shows the overspend | The first part-bill is approved and consumes the PO; the second goes to Review with the exact amount over and an **Approve partial** option for what is left | 03, then 04 |
+| **A scan with no PO number and two open POs** | The wrong PO pays against the wrong budget | OCR reads it; the PO is inferred from amount and items only with a clear margin, the decision says "PO inferred" and confidence drops; otherwise a person picks | 06 |
+| **The bank account isn't the one on file** | Changed bank details are the most common payment fraud | **Hold**: nothing is paid; call the supplier on the number in the vendor master; releasing needs a reason and confirmation of that call | 07 |
+| **A duplicate in disguise** | Re-sent invoices get paid twice when the number is written differently | Numbers are normalised (LIT-2026-254 = LIT-2026-0254) before the ledger is searched: **Reject**, with an email saying it was already processed | 05 |
+
+On an empty dashboard, **Process all sample invoices** runs every sample through the real process (rules reader
+and OCR, no AI calls), so there is a history to explore in about a minute.
+
 ## The seven stages
 
 ```
@@ -215,6 +230,7 @@ ui/tabs/team.py           Settings → Team: members, roles, invites
 engine/extract.py         rules reader, AI reader and the cross-check
 engine/ai/                provider-agnostic AI layer: catalogue, providers, cache, daily limits, helpers
 engine/queue.py           work-queue actions
+engine/demo.py            Process all sample invoices (fills an empty dashboard)
 engine/compose.py         Send to vendor: the mailto link for a drafted vendor email
 engine/evaluate.py        accuracy evaluation on the labelled samples
 engine/store.py           vendors, POs, ledger, runs, stage audit log, queue actions

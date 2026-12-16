@@ -2,4 +2,4 @@
 from ui import session
 from ui.tabs import dashboard
 
-dashboard.render(session.workspace(), session.minutes_per_invoice())
+dashboard.render(session.workspace(), session.minutes_per_invoice(), session.policy())

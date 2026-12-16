@@ -712,3 +712,16 @@ itself still sends no email.
   domain of the AP email in Settings: a colleague who forwarded the invoice by hand). The person types it in.
 - *Not built:* an email column in the supplier list, so the address is known for every invoice (a database
   change; a next step).
+
+## 19. Demo polish (owner decision, 2026-12-16)
+
+For the interview demo (the brief grades a live run view, a dashboard and 2–4 edge cases of our own):
+
+- **Four headline edge cases**, shown first on How it works, marked "Edge case:" in the sample picker and listed in
+  the README: one PO split across invoices where the second overshoots (03 then 04); a scan with no PO and two
+  open POs (06); bank details that differ from the vendor master (07); a duplicate in disguise (05).
+- **Process all sample invoices** on an empty dashboard of the demo company: every sample through the real
+  pipeline, in order, with the rules reader and OCR (no AI calls), with a progress bar.
+- **Honest live view:** a stage under a millisecond shows "<1 ms" (not "0 ms"), and the live run says it is slowed
+  to the pace setting so a viewer can follow; the times shown are real.
+- A Review headline no longer doubles the full stop after a name ending in "Inc.".

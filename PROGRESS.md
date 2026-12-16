@@ -30,6 +30,16 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | R4a | US demo company (SPEC 16): Wide World Importers in San Francisco, dollars, 15% sales tax, EINs, routing numbers, US layouts | live (2026-12-15); rules reader 12/14, 0 false approvals |
 | R4b | Company workspaces with Admin and Clerk roles (SPEC 17) | live (2026-12-15) |
 | R4c | Send to vendor: drafted vendor emails open in the person's mail app (SPEC 18) | live (2026-12-16) |
+| R4d | Demo polish: four headline edge cases, Process all sample invoices, honest stage times (SPEC 19) | built on branch `demo-polish` |
+
+## Demo polish (2026-12-16)
+- The assignment brief (Deliverable 1, PS-1 Finance/AP) grades a live, runnable process, the UI (live run view and a
+  dashboard of history, status and outputs) and 2–4 edge cases of our own. SPEC 19: the four edge cases
+  (`ui/tabs/how.py` EDGE_CASES, sample picker, README), `engine/demo.py` Process all sample invoices on an empty
+  dashboard, "<1 ms" stage times with a slow-motion caption, the "Inc.." headline fix. Tests: `tests/test_demo_polish.py`.
+- Owner, before the interview: decide whether the upload passcode stays on; rehearse in a fresh browser the day
+  before; open the app before the call so it isn't asleep; keep the rules reader in mind if the free AI limit runs out.
+- Not done (owner's choice): connect the AP mailbox, the agent, Outlook; the impersonator name match (a rule change).
 
 ## Send to vendor (2026-12-16)
 - SPEC 18, owner's choices: the button goes on vendor emails only (not team invites); the address is the sender

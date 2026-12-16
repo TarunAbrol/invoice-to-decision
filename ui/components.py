@@ -90,13 +90,18 @@ def _check_row(check: dict) -> str:
     return (f'<li>{icon(name, 15, color)}<span><b>{esc(check["label"])}</b>: {esc(check["message"])}</span></li>')
 
 
+def stage_time(ms) -> str:
+    """A stage's real duration. Checks run in well under a millisecond: say so rather than show "0 ms"."""
+    return "<1 ms" if ms < 1 else f"{round(ms):,} ms"
+
+
 def stepper_html(steps: list[dict]) -> str:
     """steps: one dict per stage with name, state (pending/running/done), status, ms, summary, checks."""
     rows = []
     for i, s in enumerate(steps):
         key = s["state"] if s["state"] != "done" else (s.get("status") or "ok")
         color, icon_name = STATE_STYLE[key]
-        ms = f'<span class="itd-ms">{s["ms"]} ms</span>' if s.get("ms") is not None else ""
+        ms = f'<span class="itd-ms">{esc(stage_time(s["ms"]))}</span>' if s.get("ms") is not None else ""
         checks = s.get("checks") or []
         details = ""
         if checks:

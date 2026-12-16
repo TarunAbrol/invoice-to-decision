@@ -28,10 +28,10 @@ SAMPLES = {
     "01_litware_clean_po_match.pdf": "Clean PDF, PO matches",
     "02_fabrikam_multiline_services.pdf": "Multi-line, PO written as PO/2026/2060",
     "03_northwind_cars_partial_bill.pdf": "Part-bill on a PO already 65% billed",
-    "04_northwind_cars_over_billing.pdf": "Next part-bill overshoots the PO",
-    "05_litware_scanned_duplicate.pdf": "Scanned re-send of an invoice already paid",
-    "06_graphic_design_scanned_no_po.pdf": "Scan with no PO number; two open POs",
-    "07_northwind_cars_bank_changed.pdf": "Bank account differs from the vendor master",
+    "04_northwind_cars_over_billing.pdf": "Edge case: next part-bill overshoots the PO (run 03 first)",
+    "05_litware_scanned_duplicate.pdf": "Edge case: scanned re-send of an invoice already paid",
+    "06_graphic_design_scanned_no_po.pdf": "Edge case: scan with no PO number; two open POs",
+    "07_northwind_cars_bank_changed.pdf": "Edge case: bank account differs from the vendor master",
     "08_fabrikam_tax_error.pdf": "Sales tax amount is wrong",
     "09_adatum_tax_inclusive.pdf": "Sales tax hidden inside one total",
     "10_contoso_new_layout.pdf": "Unseen layout: Document No., Levy, Net Payable",
@@ -132,6 +132,8 @@ def render(db: Path, policy: Policy, pace: float) -> None:
             last = st.session_state.get("last")
             stepper.markdown(stepper_html(steps_from_result(last) if last else pending_steps(STAGES)),
                              unsafe_allow_html=True)
+            if pace:
+                st.caption(f"Slowed to {pace:.2f} s a stage so you can follow it; the time on each stage is real.")
             if go and pdf_bytes:
                 _run_live(db, pdf_bytes, name, policy, pace, stepper, email)
         _result_cards(company["ap_email"])

@@ -8,7 +8,8 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from engine import kpis, queue, store
+from engine import company_data, demo, kpis, queue, store
+from engine.config import Policy
 from engine.ai.catalogue import format_usd
 
 from ..components import ai_read_panel, card_title, decision_card, empty_state, usd, stepper_html
@@ -80,12 +81,27 @@ def _kpi_cards(k: dict, minutes_per_invoice: float) -> None:
                      help="What the AI reads in this workspace cost. Cached re-reads are free.")
 
 
-def render(db: Path, minutes_per_invoice: float = kpis.MINUTES_PER_INVOICE) -> None:
+def _offer_samples(db: Path, policy: Policy | None) -> None:
+    """On an empty dashboard of the demo company: process all the samples for real, so there is a history."""
+    if company_data.company(db)["uses_own_data"]:
+        return
+    st.caption("Fill the dashboard in about a minute: every sample invoice goes through the real process, read by "
+               "the rules reader and OCR (no AI calls).")
+    if st.button("Process all sample invoices", key="process_samples", type="primary",
+                 icon=":material/playlist_play:"):
+        bar = st.progress(0.0, text="Processing the samples...")
+        demo.process_samples(db, policy, on_each=lambda i, n, r: bar.progress(
+            i / n, text=f"{i} of {n}: {r['file_name']} → {r['decision']}"))
+        st.rerun()
+
+
+def render(db: Path, minutes_per_invoice: float = kpis.MINUTES_PER_INVOICE, policy: Policy | None = None) -> None:
     runs = pd.DataFrame(store.runs(db))
     done = runs[runs["decision"].notna()] if not runs.empty else runs
     if done.empty:
         with st.container(key="card-dash-empty"):
             empty_state("No invoices processed yet.")
+            _offer_samples(db, policy)
         return
 
     _kpi_cards(kpis.workspace_kpis(db, minutes_per_invoice), minutes_per_invoice)

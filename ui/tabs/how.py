@@ -12,6 +12,48 @@ from ..components import card_title, decision_chip, esc
 
 AI_LINE = "AI models extract the invoice fields. Every decision is made by the rules."
 
+# The four edge cases the process was designed around: realistic, costly when missed, and each one needs the process
+# to behave differently from the happy path. Each names the samples that show it.
+EDGE_CASES = [
+    {"title": "One PO split across invoices, and the second one overshoots",
+     "samples": ["03_northwind_cars_partial_bill.pdf", "04_northwind_cars_over_billing.pdf"],
+     "scenario": "Northwind bills PO-2026-0015 in parts. The PO is already 65% billed; invoice 03 fits in what is "
+                 "left, then invoice 04 bills more coupes than remain.",
+     "why": "Each invoice looks fine on its own. Only the running balance of the PO shows the overspend.",
+     "what": "03 is approved and consumes the PO. 04 goes to Review with the exact amount over, and an Approve "
+             "partial option that pays only what is left on the PO."},
+    {"title": "A scan with no PO number, and two open POs it could belong to",
+     "samples": ["06_graphic_design_scanned_no_po.pdf"],
+     "scenario": "Graphic Design Institute sends a scanned invoice that prints no PO. The supplier has two open POs.",
+     "why": "Guessing the wrong PO pays against the wrong budget and leaves the right one open.",
+     "what": "OCR reads the scan; the PO is inferred from the amount and items only when one PO clearly beats the "
+             "other. The decision says \"PO inferred\" and confidence drops. Without a clear winner, a person picks."},
+    {"title": "The bank account on the invoice isn't the one on file",
+     "samples": ["07_northwind_cars_bank_changed.pdf"],
+     "scenario": "A Northwind invoice says \"please note our new bank account details\", with a different account "
+                 "and routing number.",
+     "why": "Changed bank details are the most common payment fraud: one payment to the wrong account is lost.",
+     "what": "Hold: nothing is paid. The next action is to call the supplier on the number in the vendor master, "
+             "not one on the invoice, and releasing it needs a reason and confirmation of that call."},
+    {"title": "A duplicate in disguise",
+     "samples": ["05_litware_scanned_duplicate.pdf"],
+     "scenario": "Litware re-sends an invoice that was already paid, as a scan, with the number written LIT-2026-254 "
+                 "instead of LIT-2026-0254.",
+     "why": "Duplicates get paid twice when the file is new and the number is written differently.",
+     "what": "Invoice numbers are normalised before the ledger is searched, so it is caught as an exact duplicate: "
+             "Reject, with an email telling the supplier it was already processed."},
+]
+
+
+def _edge_cases() -> None:
+    with st.container(key="card-how-edges"):
+        card_title("Edge cases it was built for")
+        for n, case in enumerate(EDGE_CASES, 1):
+            samples = " then ".join(f"sample {s[:2]}" for s in case["samples"])
+            st.markdown(f"**{n}. {case['title']}** · try {samples}\n\n"
+                        f"- **Scenario:** {case['scenario']}\n- **Why it matters:** {case['why']}\n"
+                        f"- **What the process does:** {case['what']}")
+
 STAGES_DOT = """
 digraph {
   rankdir=TB; bgcolor="transparent"; nodesep=0.25; ranksep=0.22;
@@ -110,6 +152,7 @@ INTAKE = (
 
 
 def render() -> None:
+    _edge_cases()
     with st.container(key="card-how-intake"):
         card_title("Where invoices come from")
         st.markdown(INTAKE)
