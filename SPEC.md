@@ -699,3 +699,16 @@ app records who did what.
   engine checks the role before every change. *Role checks in the database itself (a Clerk's connection unable
   to close a queue item or change Settings) were dropped by the owner on 2026-12-15 to finish sooner; a next
   step.*
+
+## 18. Send to vendor (owner decision, 2026-12-16)
+
+Every email the app drafts to a vendor (the template email on the decision card, a checked AI draft, and the email
+shown after a Reject in the queue) gets a **Send to vendor** button. It opens the person's own mail app through a
+`mailto:` link with the subject and message filled in; the person checks it and presses Send there. The app
+itself still sends no email.
+
+- **The address** (owner's choice): the sender of the email the invoice came in. It is left blank for uploads
+  and samples, when the sender isn't a plain address, and when the sender is at the company's own domain (the
+  domain of the AP email in Settings: a colleague who forwarded the invoice by hand). The person types it in.
+- *Not built:* an email column in the supplier list, so the address is known for every invoice (a database
+  change; a next step).

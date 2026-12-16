@@ -31,7 +31,8 @@ digraph {
 
 DECISION_MEANING = {
     "HOLD": "Do not pay: a fraud signal, such as bank details that differ from the vendor master.",
-    "REJECT": "Send it back to the vendor (a duplicate, or errors only the vendor can fix). The app drafts the email.",
+    "REJECT": "Send it back to the vendor (a duplicate, or errors only the vendor can fix). The app drafts the email; "
+              "Send to vendor opens it in your mail app.",
     "REVIEW": "A person must look. The app says what to look at and suggests options.",
     "APPROVE": "Everything checks out. Added to the ledger and scheduled for payment.",
 }

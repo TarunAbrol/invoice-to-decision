@@ -1,9 +1,9 @@
 """The app's Gmail mailbox, read over IMAP.
 
-Every account has its own address on one mailbox through Gmail's plus addressing: mail sent to
-ap-inbox+asha@example.com arrives in ap-inbox@example.com, and the code after the + says whose it is. An
-email account's code comes from its sign-in address (asha); a guest's is random. A company sets its AP
-mailbox to forward invoices to this address, so vendors keep sending to the address they know.
+Every company has its own address on one mailbox through Gmail's plus addressing: mail sent to
+ap-inbox+acme-traders@example.com arrives in ap-inbox@example.com, and the code after the + says whose it is.
+The code is named after the company once (acme-traders). A company sets its AP mailbox to forward invoices to
+this address, so vendors keep sending to the address they know.
 The mailbox is set by two secrets, INBOX_ADDRESS and INBOX_APP_PASSWORD (a Gmail app password). Without both,
 email intake is off.
 

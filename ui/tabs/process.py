@@ -134,7 +134,7 @@ def render(db: Path, policy: Policy, pace: float) -> None:
                              unsafe_allow_html=True)
             if go and pdf_bytes:
                 _run_live(db, pdf_bytes, name, policy, pace, stepper, email)
-        _result_cards()
+        _result_cards(company["ap_email"])
 
 
 def _run_live(db: Path, pdf_bytes: bytes, name: str, policy: Policy, pace: float, stepper,
@@ -165,14 +165,14 @@ def _run_live(db: Path, pdf_bytes: bytes, name: str, policy: Policy, pace: float
         st.error(RUN_FAILED, icon=":material/error:")
 
 
-def _result_cards() -> None:
+def _result_cards(ap_email: str) -> None:
     r = st.session_state.get("last")
     if not r:
         return
     with st.container(key="card-decision"):
         card_title("Decision", step=3)
-        decision_card(r)
-        ai_draft(r, f"draft-{r['run_id']}", picker.selected_model_id())
+        decision_card(r, ap_email)
+        ai_draft(r, f"draft-{r['run_id']}", picker.selected_model_id(), ap_email)
     with st.container(key="card-details"):
         card_title("How it was read")
         ai_read_panel(r)

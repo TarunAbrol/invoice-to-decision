@@ -14,7 +14,7 @@ import streamlit as st
 from engine.ai.assist import template_email, vendor_reason
 from engine.ai.catalogue import format_usd
 from engine.reader import render_pages
-from engine import rules
+from engine import compose, rules
 
 from .theme import DECISION_STYLE, STATE_STYLE, icon
 
@@ -160,8 +160,17 @@ def _bullets(items: list[str]) -> str:
     return '<ul class="itd-list">' + "".join(f"<li>{esc(m)}</li>" for m in items) + "</ul>"
 
 
-def decision_card(r: dict) -> None:
-    """Banner, reasons, next action and, when the vendor is needed, the template email to send."""
+def send_button(text: str, to: str) -> None:
+    """Send to vendor: opens the person's own mail app with this email filled in. The app never sends it."""
+    subject, body = compose.split_draft(text)
+    tip = (f"Opens your email app with this email to {to}. Check it, then send." if to else
+           "Opens your email app with this email. Add the vendor's address, then send.")
+    st.link_button("Send to vendor", compose.mailto(to, subject, body), icon=":material/send:", help=tip)
+
+
+def decision_card(r: dict, ap_email: str = "") -> None:
+    """Banner, reasons, next action and, when the vendor is needed, the template email to send.
+    ap_email: the company's AP address, so a colleague who forwarded the invoice isn't taken for the vendor."""
     st.markdown(decision_banner(r), unsafe_allow_html=True)
     s = DECISION_STYLE[r["decision"]]
     parts = []
@@ -176,6 +185,7 @@ def decision_card(r: dict) -> None:
         title = "Draft message to vendor" if r["decision"] == "REJECT" else "If you write to the vendor"
         st.markdown(f'<div class="itd-section">{title}</div>', unsafe_allow_html=True)
         st.code(template_email(r), language=None, wrap_lines=True)
+        send_button(template_email(r), compose.vendor_address(r, ap_email))
 
 
 def ai_read_panel(r: dict) -> None:

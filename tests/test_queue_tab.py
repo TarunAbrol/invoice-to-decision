@@ -182,3 +182,54 @@ def test_a_clerk_can_only_add_a_note(held_run):
     assert not app.exception
     assert len(queue.open_items(db)) == 1
     assert [r["action"] for r in store.resolutions(db, run_id)] == ["note"]
+
+
+# ---------------- Send to vendor: the drafted email opened in the person's mail app ----------------
+def send_links(app):
+    return [b.url for b in app.link_button if b.label == "Send to vendor"]
+
+
+@pytest.fixture
+def emailed_review(tmp_path, monkeypatch):
+    """Sample 04 (over-billed, REVIEW) as it arrives by email from the vendor's billing address."""
+    monkeypatch.setattr(workspace, "WORKSPACES", tmp_path)
+    db = workspace.open_workspace(WS)
+    file = "04_northwind_cars_over_billing.pdf"
+    email = {"sender": "Northwind Billing <billing@northwind.example>", "subject": "Invoice",
+             "received_at": "2026-12-11T17:05:00+00:00", "po_refs": []}
+    r = run(pdf(file), file, db=db, today=TODAY, fields_override=golden(file), email=email)
+    assert r["decision"] == "REVIEW"
+    return db, r["run_id"]
+
+
+def test_the_vendor_email_opens_in_the_mail_app_with_subject_and_message(po_review):
+    app = open_app("none")
+    [link] = send_links(app)
+    # an invoice that didn't come by email has no address: the person types it in their mail app
+    assert link.startswith("mailto:?subject=Which%20purchase%20order%20does%20TPC-2026-0001")
+    assert "&body=Hello%20" in link
+
+
+def test_an_emailed_invoice_fills_in_the_vendor_address(emailed_review):
+    app = open_app("none")
+    [link] = send_links(app)
+    assert link.startswith("mailto:billing@northwind.example?subject=")
+
+
+def test_an_ai_draft_has_its_own_send_button(po_review):
+    _, run_id, _ = po_review
+    app = open_app("fake")
+    click(app, f"qdraft-{run_id}")
+    links = send_links(app)
+    assert len(links) == 2                                                    # the template's and the AI draft's
+    assert any("subject=Which%20PO%20is%20TPC-2026-0001%20for%3F" in link for link in links)
+
+
+def test_after_a_reject_the_email_to_send_has_a_send_button(po_review):
+    _, run_id, _ = po_review
+    app = open_app("none")
+    app.radio(key=f"action-{run_id}").set_value("reject")
+    app.text_area(key=f"reason-{run_id}").input("Vendor must confirm the PO")
+    submit(app, run_id)
+    [link] = send_links(app)                                                  # the item has left the queue
+    assert "subject=Which%20purchase%20order%20does%20TPC-2026-0001" in link

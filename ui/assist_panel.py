@@ -10,10 +10,12 @@ from pathlib import Path
 
 import streamlit as st
 
-from engine import store
+from engine import compose, store
 from engine.ai import assist
 from engine.ai.base import AIReadError
 from engine.config import Policy
+
+from .components import send_button
 
 
 def _stored_for_a_run(key) -> bool:
@@ -29,7 +31,7 @@ def forget_all() -> None:
         del st.session_state[key]
 
 
-def ai_draft(result: dict, key: str, model_id: str | None) -> None:
+def ai_draft(result: dict, key: str, model_id: str | None, ap_email: str = "") -> None:
     """A "Draft with AI" button for an invoice that needs the vendor, and the draft (or why there is none)."""
     if not model_id or not assist.vendor_reason(result):
         return
@@ -46,6 +48,7 @@ def ai_draft(result: dict, key: str, model_id: str | None) -> None:
     if draft["ok"]:
         st.markdown(f'<div class="itd-section">{assist.AI_DRAFT_LABEL}</div>', unsafe_allow_html=True)
         st.code(draft["text"], language=None, wrap_lines=True)
+        send_button(draft["text"], compose.vendor_address(result, ap_email))
     else:
         st.info(draft["note"], icon=":material/info:")
 

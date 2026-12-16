@@ -44,7 +44,10 @@ Every check returns an outcome and, if it matters, an action. The strictest acti
 The **How it works** tab in the app shows the same rules, the confidence factors and the decision order.
 
 Invoices that need review go to the **Work queue**, where each action (release, approve part of it, mark the
-vendor email sent, and so on) needs a written reason and is kept in the run's audit trail. The **Dashboard**
+vendor email sent, and so on) needs a written reason and is kept in the run's audit trail. Every email the app
+drafts to a vendor has a **Send to vendor** button: it opens your own mail app with the subject and message
+filled in, and the vendor's address when the invoice came by email (not when the sender is at your own company).
+The app itself sends no email. The **Dashboard**
 totals the workspace: invoices processed, the share auto-approved, value approved, value blocked by a hold,
 duplicates prevented, AI spend and an estimate of hours saved (auto-approvals × 6 minutes, an assumption you
 can change in the sidebar).
@@ -212,6 +215,7 @@ ui/tabs/team.py           Settings → Team: members, roles, invites
 engine/extract.py         rules reader, AI reader and the cross-check
 engine/ai/                provider-agnostic AI layer: catalogue, providers, cache, daily limits, helpers
 engine/queue.py           work-queue actions
+engine/compose.py         Send to vendor: the mailto link for a drafted vendor email
 engine/evaluate.py        accuracy evaluation on the labelled samples
 engine/store.py           vendors, POs, ledger, runs, stage audit log, queue actions
 engine/db.py              one SQL layer for SQLite (local, tests) and Supabase Postgres (row-level security)

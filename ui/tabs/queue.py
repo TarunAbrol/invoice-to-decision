@@ -12,13 +12,13 @@ from pathlib import Path
 
 import streamlit as st
 
-from engine import inbox, queue, teams
+from engine import company_data, compose, inbox, queue, teams
 from engine.ai.assist import template_email
 from engine.config import INVOICES, Policy
 from engine.reader import file_sha256
 
 from ..assist_panel import ai_draft, po_suggestion
-from ..components import decision_card, empty_state, esc, first_page_image, usd, nice_date
+from ..components import decision_card, empty_state, esc, first_page_image, send_button, usd, nice_date
 from ..picker import selected_model_id
 from ..theme import DECISION_STYLE
 
@@ -67,6 +67,7 @@ def _flash() -> None:
     st.success(f"#{done['run_id']}: {DONE_TEXT[done['action']]}", icon=":material/check_circle:")
     if done.get("email"):
         st.code(done["email"], language=None, wrap_lines=True)
+        send_button(done["email"], done.get("to", ""))
 
 
 def _history(item: dict) -> None:
@@ -78,7 +79,7 @@ def _history(item: dict) -> None:
         st.caption(f"{nice_date(r['created_at'])} · {who}{queue.ACTION_LABELS[r['action']]}: {r['reason']}")
 
 
-def _form(db: Path, item: dict, suggestion: dict | None, policy: Policy) -> None:
+def _form(db: Path, item: dict, suggestion: dict | None, policy: Policy, ap_email: str) -> None:
     run_id = item["run_id"]
     # Accept suggestion is offered once there is a suggested PO that passed the rules check
     actions = [a for a in item["actions"] if a != "accept_suggestion" or suggestion]
@@ -110,13 +111,15 @@ def _form(db: Path, item: dict, suggestion: dict | None, policy: Policy) -> None
         st.error(str(e), icon=":material/error:")
         return
     email = template_email(item["result"]) if action in ("reject", "mark_email_sent") else None
-    st.session_state["queue_done"] = {"run_id": run_id, "action": action, "email": email}
+    st.session_state["queue_done"] = {"run_id": run_id, "action": action, "email": email,
+                                      "to": compose.vendor_address(item["result"], ap_email)}
     st.rerun()
 
 
 def render(db: Path, policy: Policy) -> None:
     items = queue.open_items(db)
     model_id = selected_model_id()
+    ap_email = company_data.company(db)["ap_email"]
     _counts(items)
     _flash()
     if not items:
@@ -133,12 +136,12 @@ def render(db: Path, policy: Policy) -> None:
             with left:
                 if item["processed_by"]:
                     st.caption(f"Processed by {item['processed_by']} on {nice_date(item['started_at'])}")
-                decision_card(item["result"])
-                ai_draft(item["result"], f"qdraft-{item['run_id']}", model_id)
+                decision_card(item["result"], ap_email)
+                ai_draft(item["result"], f"qdraft-{item['run_id']}", model_id, ap_email)
                 suggestion = po_suggestion(db, item, model_id, policy)
                 _history(item)
                 st.markdown('<div class="itd-section">Resolve</div>', unsafe_allow_html=True)
-                _form(db, item, suggestion, policy)
+                _form(db, item, suggestion, policy, ap_email)
             with right:
                 st.markdown(f'<div class="itd-section">{esc(item["file_name"])}</div>', unsafe_allow_html=True)
                 _preview(db, item["file_hash"])
