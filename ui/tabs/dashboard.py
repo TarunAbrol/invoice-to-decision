@@ -58,6 +58,15 @@ def _time_saved(hours: float) -> str:
     return f"{hours * 60:.0f} min" if hours < 1 else f"{hours:.1f} h"
 
 
+def card_usd(amount) -> str:
+    """A dollar value that fits a quarter-width card: $2.71M from a million up (the exact figure goes in the help)."""
+    return f"${amount / 1_000_000:,.2f}M" if amount and abs(amount) >= 1_000_000 else usd(amount)
+
+
+def _exact(amount) -> str:
+    return f" Exact: {usd(amount)}." if amount and abs(amount) >= 1_000_000 else ""
+
+
 def _kpi_cards(k: dict, minutes_per_invoice: float) -> None:
     """Two rows of four: volume and time first, then dollar values and AI cost."""
     pct = "—" if k["auto_approved_pct"] is None else f"{k['auto_approved_pct']:.0%}"
@@ -71,12 +80,13 @@ def _kpi_cards(k: dict, minutes_per_invoice: float) -> None:
                   help=f"Estimate: {k['auto_approved']} auto-approved invoices × {minutes_per_invoice:g} minutes a "
                        f"person would spend on each. The minutes are an assumption; change them in the sidebar.")
     bottom = st.columns(4)
-    bottom[0].metric("Value approved", usd(k["approved_value"]), border=True,
-                     help="Approved by the rules, plus what people approved in the work queue.")
-    bottom[1].metric("Blocked by HOLD", usd(k["blocked_by_hold"]), border=True,
-                     help="Invoices on hold for a fraud signal and not released.")
-    bottom[2].metric("Duplicates prevented", usd(k["duplicates_prevented"]), border=True,
-                     help="Invoices rejected because they were already in the AP ledger.")
+    bottom[0].metric("Value approved", card_usd(k["approved_value"]), border=True,
+                     help="Approved by the rules, plus what people approved in the work queue." + _exact(k["approved_value"]))
+    bottom[1].metric("Blocked by HOLD", card_usd(k["blocked_by_hold"]), border=True,
+                     help="Invoices on hold for a fraud signal and not released." + _exact(k["blocked_by_hold"]))
+    bottom[2].metric("Duplicates prevented", card_usd(k["duplicates_prevented"]), border=True,
+                     help="Invoices rejected because they were already in the AP ledger."
+                          + _exact(k["duplicates_prevented"]))
     bottom[3].metric("AI spend", format_usd(k["ai_spend_usd"]), border=True,
                      help="What the AI reads in this workspace cost. Cached re-reads are free.")
 
@@ -85,8 +95,8 @@ def _offer_samples(db: Path, policy: Policy | None) -> None:
     """On an empty dashboard of the demo company: process all the samples for real, so there is a history."""
     if company_data.company(db)["uses_own_data"]:
         return
-    st.caption("Fill the dashboard in about a minute: every sample invoice goes through the real process, read by "
-               "the rules reader and OCR (no AI calls).")
+    st.caption("Fill the dashboard in about two minutes: every sample invoice goes through the real process, read "
+               "by the rules reader and OCR (no AI calls).")
     if st.button("Process all sample invoices", key="process_samples", type="primary",
                  icon=":material/playlist_play:"):
         bar = st.progress(0.0, text="Processing the samples...")

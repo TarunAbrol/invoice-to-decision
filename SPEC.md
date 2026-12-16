@@ -725,3 +725,4 @@ For the interview demo (the brief grades a live run view, a dashboard and 2–4 
 - **Honest live view:** a stage under a millisecond shows "<1 ms" (not "0 ms"), and the live run says it is slowed
   to the pace setting so a viewer can follow; the times shown are real.
 - A Review headline no longer doubles the full stop after a name ending in "Inc.".
+- Dashboard dollar cards show $2.71M from a million up (the exact figure in the card's help), so they never cut off.

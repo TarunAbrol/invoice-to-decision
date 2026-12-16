@@ -32,7 +32,7 @@ invoice to try (How it works in the app explains them too):
 | **A duplicate in disguise** | Re-sent invoices get paid twice when the number is written differently | Numbers are normalised (LIT-2026-254 = LIT-2026-0254) before the ledger is searched: **Reject**, with an email saying it was already processed | 05 |
 
 On an empty dashboard, **Process all sample invoices** runs every sample through the real process (rules reader
-and OCR, no AI calls), so there is a history to explore in about a minute.
+and OCR, no AI calls), so there is a history to explore in about two minutes.
 
 ## The seven stages
 

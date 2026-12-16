@@ -95,3 +95,10 @@ def test_a_review_headline_doesnt_double_the_full_stop_after_inc(db):
     r = run(pdf(file), file, db=db, today=TODAY, fields_override={**golden(file), "po_number": "PO-2026-2927"})
     assert r["decision"] == "REVIEW"
     assert "Fabrikam, Inc. Invoice cites" in r["headline"] and ".." not in r["headline"]
+
+
+def test_a_million_or_more_fits_its_dashboard_card():
+    # "$2,712,184.32" is cut off in a quarter-width card; the exact figure stays in the card's help
+    from ui.tabs import dashboard
+    assert dashboard.card_usd(2_712_184.32) == "$2.71M"
+    assert dashboard.card_usd(842_467.46) == "$842,467.46"
