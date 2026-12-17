@@ -63,13 +63,13 @@ pdf_input = true
 image_input = true
 input_price_per_mtok = 0.30         # paid tier; the free tier costs nothing but has low daily limits
 output_price_per_mtok = 2.50
-prices_checked = "2026-12-14"
+prices_checked = "2026-12-17"
 source = "https://ai.google.dev/gemini-api/docs/pricing"
 free_tier = true
 notes = "Free tier available with low rate limits; free-tier data may be used to improve Google's products. Fine for fictional demo invoices."
 enabled = true
 verified = true
-passed_eval = ""
+passed_eval = "2026-12-17"   # 14/14 (10/10 core, 4/4 unseen), 0 false approvals, 100% fields, 4.1 s median (live Accuracy tab)
 
 [[model]]
 id = "deepseek-flash"

@@ -188,3 +188,13 @@ def test_no_free_openrouter_model_is_offered_to_visitors_until_one_passes(monkey
     monkeypatch.setenv("AI_DEFAULT_MODEL", "openrouter-muse-ember")    # the old default no longer resolves
     assert catalogue.listed_models() == []
     assert catalogue.default_model_id() is None                        # rules + OCR, no AI
+
+
+def test_visitors_see_gemini_flash_lite_which_passed_the_live_accuracy_test(monkeypatch):
+    # Live evaluation 2026-12-17 on the owner's free Google AI Studio key: 14/14 (10/10 core, 4/4 unseen),
+    # 0 false approvals, 100% fields, 4.1 s median, 4/4 email drafts.
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    assert [m.id for m in catalogue.listed_models()] == ["gemini-flash"]
+    monkeypatch.setenv("AI_DEFAULT_MODEL", "gemini-flash")
+    assert catalogue.default_model_id() == "gemini-flash"

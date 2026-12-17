@@ -151,11 +151,12 @@ matrix and per-field results):
 | Reader | Familiar (01-09, 14) | Unseen (10-13) | Total | False approvals | Field accuracy | Median time | Cost per invoice |
 |---|---|---|---|---|---|---|---|
 | Rules + OCR, no AI | 10/10 | 2/4 | 12/14 | 0 | 92% | 0.19 s | free |
+| Gemini 3.5 Flash-Lite (live app) | 10/10 | 4/4 | 14/14 | 0 | 100% | 4.1 s | free tier ($0.0012 on the paid tier) |
 
 Rules alone handle every familiar invoice and the phone photo, and send the two unfamiliar layouts for review,
 never approving one they can't read. AI readers are scored the same way once their keys are set (`--reader claude-haiku`, or any id
 from `config/models.toml`), and their results are added to the Accuracy tab's comparison. With an AI reader the
-target is 14/14 with no false approvals. One note: OCR on sample 12's photo can differ between Tesseract
+target is 14/14 with no false approvals; Gemini 3.5 Flash-Lite, the live app's reader, reached it on 2026-12-17. One note: OCR on sample 12's photo can differ between Tesseract
 versions. Where it misreads a figure, the cross-check sees a disagreement and sends the invoice for review, so
 even a perfect AI reader scores 13/14 there.
 That is the safe outcome.

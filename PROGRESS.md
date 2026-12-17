@@ -31,7 +31,7 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | R4b | Company workspaces with Admin and Clerk roles (SPEC 17) | live (2026-12-15) |
 | R4c | Send to vendor: drafted vendor emails open in the person's mail app (SPEC 18) | live (2026-12-16) |
 | R4d | Demo polish: four headline edge cases, Process all sample invoices, honest stage times (SPEC 19) | live (2026-12-16) |
-| R4e | AI reader: Muse Ember switched off (its free version is gone); Gemini 3.5 Flash-Lite with the owner's free Google AI Studio key | Muse off: released 2026-12-17; Gemini: waiting for the key and a live evaluation |
+| R4e | AI reader: Muse Ember switched off (its free version is gone); Gemini 3.5 Flash-Lite with the owner's free Google AI Studio key | live (2026-12-17); Gemini passed 14/14, 0 false approvals |
 
 ## AI reader change (2026-12-17)
 - OpenRouter ended the free version of Muse Ember 1.1: `meta/muse-ember-1.1:free` answers 404 "unavailable for free"
@@ -46,6 +46,12 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
   `passed_eval` date is set and the owner sets `AI_DEFAULT_MODEL = "gemini-flash"`.
 - First live Gemini evaluation (key just added): all 14 reads fell back within ~1.5 s each, and the warning didn't
   say why. An evaluation's "not saved" warning now ends with the first fallback's reason (`engine/evaluate.py`).
+  The reason was the app's own `AI_DAILY_LIMIT = "40"`, used up by the day's free-model tests; the owner raised it
+  to 200 (OpenRouter's 50-a-day free cap no longer matters: no OpenRouter model is listed for visitors).
+- Live evaluation 2026-12-17: Gemini 3.5 Flash-Lite 14/14 (10/10 core, 4/4 unseen), 0 false approvals, 100% fields,
+  4.1 s median, 4/4 email drafts. One read first hit Google's temporary "503 high demand"; the re-run read it.
+  `passed_eval = "2026-12-17"`; the owner's `AI_DEFAULT_MODEL = "gemini-flash"` makes it the default. The cost badge
+  shows the paid-tier price ($0.0012 an invoice); on the owner's free key it costs nothing.
 
 ## Demo polish (2026-12-16)
 - The assignment brief (Deliverable 1, PS-1 Finance/AP) grades a live, runnable process, the UI (live run view and a
