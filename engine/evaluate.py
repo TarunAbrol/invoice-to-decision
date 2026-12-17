@@ -153,21 +153,23 @@ def evaluate(reader_id: str | None, allow_cache: bool = True, on_progress=None, 
     summary["label"] = _label(reader_id)
     summary["cached_reads_allowed"] = allow_cache
     reader_key = reader_id or "none"
-    not_saved = _why_not_saved(summary, inject_golden)
+    not_saved = _why_not_saved(summary, results, inject_golden)
     if not not_saved:
         shared.save_eval(reader_key, summary, results)
     return {"reader": reader_key, "label": summary["label"], "summary": summary, "results": results,
             "saved": not not_saved, "not_saved": not_saved}
 
 
-def _why_not_saved(summary: dict, inject_golden: bool) -> str | None:
+def _why_not_saved(summary: dict, results: list[dict], inject_golden: bool) -> str | None:
     """Why this evaluation must not become the reader's published score (None if it can)."""
     if inject_golden:
         return "a test run with the known fields"
     n = summary["ai_fallbacks"]
     if n:   # those invoices were read by the rules reader, so the numbers aren't the model's
+        first = next(r["notice"] for r in results if r["notice"])   # e.g. a bad key or a wrong model id
         return (f"{n} of {summary['n_total']} invoices fell back to the rules reader (daily limit, quota, key or "
-                f"network), so this isn't {summary['label']}'s score. Not saved; try again later.")
+                f"network), so this isn't {summary['label']}'s score. Not saved; try again later. "
+                f"First reason: {first}")
     return None
 
 

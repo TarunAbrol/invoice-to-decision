@@ -114,6 +114,16 @@ def test_an_evaluation_where_the_ai_fell_back_is_not_saved_as_the_models_score(f
     assert "fell back" in evaluate.plain_english([ev])
 
 
+def test_a_fallback_warning_names_the_reason_so_the_owner_can_fix_it(fake_model):
+    # The reason (a bad key, a wrong model id, a used-up quota) is otherwise only visible on Process invoice,
+    # where an untested model can't be picked.
+    from engine.ai.base import AIReadError
+
+    fake_model["error"] = AIReadError("401 invalid key")
+    ev = evaluate.evaluate("fake")
+    assert "401 invalid key" in ev["not_saved"]
+
+
 def helper_answers(request):
     """The fake model's answers to the AI helpers: a PO suggestion, or an email with no figures in it."""
     if request.schema_name == "po_suggestion":

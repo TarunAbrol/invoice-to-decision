@@ -148,15 +148,22 @@ def test_shipped_catalogue_passes_nested_request_params_through():
     assert spec.request_params == {"extra_body": {"provider": {"require_parameters": True}}}
 
 
-FREE_OPENROUTER = {   # id -> (OpenRouter model, structured output it supports, checked on openrouter.ai 2026-12-14)
-    "openrouter-muse-ember": ("meta/muse-ember-1.1:free", "json_schema"),
+FREE_OPENROUTER = {   # id -> (OpenRouter model, structured output it supports, checked on openrouter.ai 2026-12-17)
     "openrouter-free": ("nvidia/nemotron-3.5-super-vl:free", "json_schema"),
     "openrouter-gemma-31b": ("google/gemma-4-31b-it:free", "json_object"),
     "openrouter-gemma-26b": ("google/gemma-4-26b-a4b-it:free", "json_object"),
 }
 
 
-def test_an_openrouter_key_unlocks_only_the_four_free_models(monkeypatch):
+def test_muse_ember_is_switched_off_since_openrouter_ended_its_free_version(monkeypatch):
+    # From 2026-12-17 OpenRouter answers meta/muse-ember-1.1:free with 404 "unavailable for free": every read fell back.
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    spec = next(s for s in catalogue.load_catalogue() if s.id == "openrouter-muse-ember")
+    assert not spec.enabled
+    assert "openrouter-muse-ember" not in [m.id for m in catalogue.available_models()]
+
+
+def test_an_openrouter_key_unlocks_only_the_free_models(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     unlocked = [m for m in catalogue.available_models() if m.api_key_env == "OPENROUTER_API_KEY"]
     assert [m.id for m in unlocked] == list(FREE_OPENROUTER)       # best first; the paid GPT route stays off
@@ -174,10 +181,10 @@ def test_free_models_ask_for_the_strictest_json_they_support_and_refuse_endpoint
         assert spec.request_params == {"extra_body": {"provider": {"require_parameters": True}}}
 
 
-def test_visitors_see_only_the_free_model_that_passed_the_accuracy_test(monkeypatch):
-    # Live evaluation 2026-12-14: Muse Ember 9/9 core, 12/13, 0 false approvals; Nemotron 8/9 core (fails the bar);
-    # the Gemma runs fell back to the rules reader after the day's free requests ran out, so they are untested.
+def test_no_free_openrouter_model_is_offered_to_visitors_until_one_passes(monkeypatch):
+    # Live evaluation 2026-12-14: Nemotron 8/9 core (fails the bar). 2026-12-17: both Gemmas took 75-90 s an
+    # invoice on the free host (not completed); Muse Ember passed on 2026-12-14 but its free version is gone.
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    assert [m.id for m in catalogue.listed_models()] == ["openrouter-muse-ember"]
-    monkeypatch.setenv("AI_DEFAULT_MODEL", "openrouter-muse-ember")
-    assert catalogue.default_model_id() == "openrouter-muse-ember"
+    monkeypatch.setenv("AI_DEFAULT_MODEL", "openrouter-muse-ember")    # the old default no longer resolves
+    assert catalogue.listed_models() == []
+    assert catalogue.default_model_id() is None                        # rules + OCR, no AI

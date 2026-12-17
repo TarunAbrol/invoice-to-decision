@@ -147,7 +147,8 @@ notes = "Reads images and documents; JSON Schema output. Two hosts (Google Verte
 # Route only to endpoints that honour the JSON format, instead of ones that would silently ignore it.
 request_params = { extra_body = { provider = { require_parameters = true } } }
 free_tier = true
-enabled = true
+# Off since 2026-12-17: OpenRouter ended the free version (404 "unavailable for free"; paid: meta/muse-ember-1.1).
+enabled = false
 verified = true
 passed_eval = "2026-12-14"   # 9/9 core, 12/13, 0 false approvals, 99% fields (live Accuracy tab)
 
