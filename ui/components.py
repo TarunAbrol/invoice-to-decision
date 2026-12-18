@@ -225,7 +225,7 @@ def fields_view(r: dict) -> None:
         st.dataframe(pd.DataFrame(f["line_items"]), hide_index=True, width="stretch")
     candidates = (r.get("po_info") or {}).get("candidates")
     if candidates:
-        st.markdown('<div class="itd-section">PO candidates considered</div>', unsafe_allow_html=True)
+        st.markdown('<div class="itd-section">PO candidates</div>', unsafe_allow_html=True)
         st.dataframe(pd.DataFrame(candidates), hide_index=True, width="stretch")
 
 

@@ -72,7 +72,7 @@ def _latest_per_reader(readers: list[str] | None) -> list[dict]:
 
 def _run_card() -> None:
     with st.container(key="card-acc-run"):
-        card_title("Run an evaluation")
+        card_title("Evaluate")
         options = [NONE] + [m.id for m in catalogue.available_models()]
         selected = st.multiselect("Readers", options, default=[NONE], key="eval_readers", format_func=option_label)
         cached = st.checkbox("Use cached AI reads (free and instant)", value=True, key="eval_cached")
@@ -109,20 +109,20 @@ def _field_chart(results: list[dict]) -> alt.Chart:
 
 def _detail(evals: list[dict]) -> None:
     with st.container(key="card-acc-detail"):
-        card_title("One reader in detail")
+        card_title("Reader detail")
         labels = {e["reader"]: e["label"] for e in evals}
         pick = st.selectbox("Reader", list(labels), format_func=labels.get, key="eval_detail")
         ev = next(e for e in evals if e["reader"] == pick)
         left, right = st.columns([0.48, 0.52], gap="medium")
         with left:
-            st.markdown('<div class="itd-section">Decisions: expected (rows) against got (columns)</div>',
+            st.markdown('<div class="itd-section">Expected vs. got</div>',
                         unsafe_allow_html=True)
             matrix = confusion(ev["results"])
             names = {d: d.title() for d in DECISION_ORDER}            # short labels keep all four columns visible
             shown = matrix.rename(index=names, columns=names)        # friendly labels, same cells
             colours = _shade(matrix).rename(index=names, columns=names)
             st.dataframe(shown.style.apply(lambda _: colours, axis=None), width="stretch")
-            st.caption("Green: correct. Amber: incorrect, sent for review. Red: approved in error (a false approval).")
+            st.caption("Rows: expected. Columns: got. Green: correct. Amber: incorrect, sent for review. Red: approved in error (a false approval).")
         with right:
             st.markdown('<div class="itd-section">Field accuracy</div>', unsafe_allow_html=True)
             st.altair_chart(_field_chart(ev["results"]), width="stretch")

@@ -33,6 +33,10 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | R4d | Demo polish: four headline edge cases, Process all sample invoices, honest stage times (SPEC 19) | live (2026-12-16) |
 | R4e | AI reader: Muse Ember switched off (its free version is gone); Gemini 3.5 Flash-Lite with the owner's free Google AI Studio key | live (2026-12-17); Gemini passed 14/14, 0 false approvals |
 
+## Short titles (2026-12-18)
+- Owner: card titles read like AI filler ("Every rule, in plain English", "Where the AI fits").
+  Every card title and section heading is now three words at most; `tests/test_copy.py` keeps it that way.
+
 ## AI reader change (2026-12-17)
 - OpenRouter ended the free version of Muse Ember 1.1: `meta/muse-ember-1.1:free` answers 404 "unavailable for free"
   (paid: `meta/muse-ember-1.1`, $0.07 / $0.35 per million tokens). Every read fell back to the rules reader, so the

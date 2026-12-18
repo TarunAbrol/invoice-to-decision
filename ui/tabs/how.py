@@ -1,6 +1,5 @@
-"""How it works: where invoices come from, the seven stages, how a decision is chosen, how confidence is scored, every rule in plain
-English, and how the AI fits in. The confidence figures come from the engine itself, so this page can't
-drift from what the pipeline does.
+"""How it works: edge cases, intake, stages, decision order, confidence, the AI's role and the rules.
+The confidence figures come from the engine itself, so this page can't drift from what the pipeline does.
 """
 from __future__ import annotations
 
@@ -47,7 +46,7 @@ EDGE_CASES = [
 
 def _edge_cases() -> None:
     with st.container(key="card-how-edges"):
-        card_title("Edge cases it was built for")
+        card_title("Edge cases")
         for n, case in enumerate(EDGE_CASES, 1):
             samples = " then ".join(f"sample {s[:2]}" for s in case["samples"])
             st.markdown(f"**{n}. {case['title']}** · try {samples}\n\n"
@@ -154,7 +153,7 @@ INTAKE = (
 def render() -> None:
     _edge_cases()
     with st.container(key="card-how-intake"):
-        card_title("Where invoices come from")
+        card_title("Intake")
         st.markdown(INTAKE)
     left, right = st.columns([0.42, 0.58], gap="medium")
     with left, st.container(key="card-how-stages"):
@@ -162,12 +161,12 @@ def render() -> None:
         st.graphviz_chart(STAGES_DOT, width="stretch")
     with right:
         with st.container(key="card-how-decide"):
-            card_title("How the decision is chosen")
+            card_title("Decision order")
             st.markdown("Every check that fails asks for an action. The strongest action wins: a fraud signal "
                         "always beats a vendor error, which beats a request for review.")
             st.markdown(_priority_html(), unsafe_allow_html=True)
         with st.container(key="card-how-confidence"):
-            card_title("Read confidence")
+            card_title("Confidence")
             st.markdown(f"Confidence starts at 100% and is multiplied down for each reason to doubt the read. "
                         f"An invoice that would be approved goes to review instead when confidence is below "
                         f"{pipeline.MIN_CONFIDENCE:.0%}.")
@@ -175,7 +174,7 @@ def render() -> None:
             st.caption(f"High: {pipeline.HIGH_CONFIDENCE:.0%} or more. Medium: {pipeline.MEDIUM_CONFIDENCE:.0%} or "
                        f"more. Low: below that.")
     with st.container(key="card-how-ai"):
-        card_title("Where the AI fits")
+        card_title("AI's role")
         st.markdown(f"**{AI_LINE}**")
         st.markdown(
             "- An AI model reads the invoice (the PDF, page images or text) into a strict set of fields. Its "
@@ -188,7 +187,7 @@ def render() -> None:
             "- Models are listed in `config/models.toml`: adding one is one block of settings. Each is scored on "
             "Settings → Model accuracy before visitors see it.")
     with st.container(key="card-how-rules"):
-        card_title("Every rule, in plain English")
+        card_title("Rules")
         for stage, checks in RULES.items():
             st.markdown(f'<div class="itd-section">{esc(stage)}</div>', unsafe_allow_html=True)
             st.markdown(_rules_html(checks), unsafe_allow_html=True)

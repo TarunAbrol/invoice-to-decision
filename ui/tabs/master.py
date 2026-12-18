@@ -41,7 +41,7 @@ def render(db: Path) -> None:
                 "remaining": st.column_config.NumberColumn("Remaining ($)", format="dollar"),
                 "billed_share": st.column_config.ProgressColumn("Billed", format="percent", min_value=0, max_value=1)})
     with ledger_tab, st.container(key="card-master-ledger"):
-        card_title("AP ledger (approved and paid)")
+        card_title("AP ledger")
         ledger = store.ledger(db)
         if not ledger:
             st.info("No approved invoices yet.")

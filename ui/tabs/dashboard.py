@@ -45,7 +45,7 @@ def _resolutions(db: Path, run_id: int) -> None:
     rows = store.resolutions(db, run_id)
     if not rows:
         return
-    st.markdown('<div class="itd-section">Work queue actions</div>', unsafe_allow_html=True)
+    st.markdown('<div class="itd-section">Queue actions</div>', unsafe_allow_html=True)
     table = pd.DataFrame([{"When": r["created_at"].replace("T", " "), "By": r.get("actor_name") or "",
                            "Action": queue.ACTION_LABELS[r["action"]], "Reason": r["reason"], "Amount ($)": r["amount"]}
                           for r in rows])

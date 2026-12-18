@@ -134,7 +134,7 @@ def _policy_controls(base: Policy) -> None:
 
 def _reset(db) -> None:
     with st.container(key="card-settings-reset"):
-        card_title("Reset workspace")
+        card_title("Reset")
         st.caption("Clears processed invoices and the work queue. Your company and data stay.")
         if st.button("Reset", key="reset_workspace", icon=":material/restart_alt:"):
             store.reset(db)

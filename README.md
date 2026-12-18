@@ -19,7 +19,7 @@ company to try the sample invoices.
 
 ![The Process invoice page: a sample invoice, the live run of the seven stages and the decision](docs/process.png)
 
-## Edge cases it was built for
+## Edge cases
 
 Four realistic situations where the process has to behave differently from the happy path. Each has a sample
 invoice to try (How it works in the app explains them too):

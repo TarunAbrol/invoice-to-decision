@@ -90,7 +90,7 @@ def _reader_bar() -> None:
 def _setup_card() -> None:
     """A new account has no company or suppliers yet, so there is nothing to check an invoice against."""
     with st.container(key="card-setup"):
-        card_title("Set up your workspace")
+        card_title("Get started")
         st.info("Add your company details and import your suppliers and purchase orders to start processing "
                 "invoices. To try the sample invoices, switch to the demo company.", icon=":material/settings:")
         st.page_link("ui/pages/settings.py", label="Go to Settings", icon=":material/arrow_forward:")
@@ -108,7 +108,7 @@ def render(db: Path, policy: Policy, pace: float) -> None:
 
     left, right = st.columns([0.4, 0.6], gap="medium")
     with left, st.container(key="card-input"):
-        card_title("Choose an invoice", step=1)
+        card_title("Invoice", step=1)
         pdf_bytes, name, email = _choose_invoice(db, company["uses_own_data"])
         if pdf_bytes:
             image = first_page_image(pdf_bytes)
@@ -176,7 +176,7 @@ def _result_cards(ap_email: str) -> None:
         decision_card(r, ap_email)
         ai_draft(r, f"draft-{r['run_id']}", picker.selected_model_id(), ap_email)
     with st.container(key="card-details"):
-        card_title("How it was read")
+        card_title("Reader")
         ai_read_panel(r)
         with st.expander("Extracted fields"):
             fields_view(r)

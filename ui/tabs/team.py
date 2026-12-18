@@ -69,7 +69,7 @@ def _members(who) -> None:
 
 
 def _invite(who) -> None:
-    st.markdown('<div class="itd-section">Invite a teammate</div>', unsafe_allow_html=True)
+    st.markdown('<div class="itd-section">Invite</div>', unsafe_allow_html=True)
     with st.form("invite_form", border=False):
         email_col, role_col = st.columns([0.65, 0.35])
         email = email_col.text_input("Email", key="invite_email", placeholder="ben@company.example")
@@ -91,7 +91,7 @@ def _pending(who) -> None:
     invites = teams.pending_invites(who.company_id)
     if not invites:
         return
-    st.markdown('<div class="itd-section">Waiting to join</div>', unsafe_allow_html=True)
+    st.markdown('<div class="itd-section">Pending invites</div>', unsafe_allow_html=True)
     for invite in invites:
         text, button = st.columns([0.8, 0.2], vertical_alignment="center")
         text.caption(f"{invite['email']} · {teams.ROLE_LABELS[invite['role']]} · invited by "
