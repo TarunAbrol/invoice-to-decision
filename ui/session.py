@@ -37,5 +37,7 @@ def minutes_per_invoice() -> float:
 
 
 def forget_last_run() -> None:
-    """Drop the result shown on the Process page (after a reset or a data switch it may no longer exist)."""
+    """Drop the result shown on the Process page and the last batch summary (after a reset or a data switch they
+    may no longer exist)."""
     st.session_state.pop("last", None)
+    st.session_state.pop("batch", None)

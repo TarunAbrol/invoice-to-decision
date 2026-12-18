@@ -234,6 +234,19 @@ def runs_with_hash(db: Path, file_hash):
     return q(db, "SELECT id, decision, started_at FROM runs WHERE file_hash=? AND decision IS NOT NULL ORDER BY id", (file_hash,))
 
 
+def latest_result(db: Path, file_hash: str) -> dict | None:
+    """The full result of the latest finished run of this file, or None when it was never processed here."""
+    rows = q(db, "SELECT result_json FROM runs WHERE file_hash=? AND result_json IS NOT NULL ORDER BY id DESC LIMIT 1",
+             (file_hash,))
+    return json.loads(rows[0]["result_json"]) if rows else None
+
+
+def decisions_by_hash(db: Path) -> dict[str, str]:
+    """The decision of the latest finished run of each file, by file hash."""
+    rows = q(db, "SELECT file_hash, decision FROM runs WHERE decision IS NOT NULL ORDER BY id")
+    return {r["file_hash"]: r["decision"] for r in rows}
+
+
 def resolutions(db: Path, run_id: int | None = None):
     """What people decided about queued runs (all of them, or one run's), oldest first."""
     if run_id is None:

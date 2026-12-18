@@ -33,6 +33,10 @@ Working log for the upgrade described in `SPEC.md`. Read this at the start of ev
 | R4d | Demo polish: four headline edge cases, Process all sample invoices, honest stage times (SPEC 19) | live (2026-12-16) |
 | R4e | AI reader: Muse Ember switched off (its free version is gone); Gemini 3.5 Flash-Lite with the owner's free Google AI Studio key | live (2026-12-17); Gemini passed 14/14, 0 false approvals |
 
+## Run all new (2026-12-18)
+- Owner testing four emails: the Decision card kept showing the last run whatever email was chosen, and an email's status was cut off the end of its line.
+- Now the result shown is the chosen invoice's own latest one (read from its runs), every email line starts with its status, with a "4 new · 1 processed" count, and **Run all new** runs every new email (or every new uploaded PDF; uploads take several files) in the live view, then shows a Batch results card. Sample emails stay one at a time. `ui/batch.py`; tests in `tests/test_batch.py`.
+
 ## Short titles (2026-12-18)
 - Owner: card titles read like AI filler ("Every rule, in plain English", "Where the AI fits").
   Every card title and section heading is now three words at most; `tests/test_copy.py` keeps it that way.

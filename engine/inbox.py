@@ -141,12 +141,6 @@ def forwarding_code(sender: str | None, subject: str | None) -> str | None:
     return found.group(1) if found and GMAIL_FORWARDING in (sender or "").lower() else None
 
 
-def _decisions(db) -> dict[str, str]:
-    """The decision of the latest run of each file, by file hash."""
-    rows = store.q(db, "SELECT file_hash, decision FROM runs WHERE decision IS NOT NULL ORDER BY id")
-    return {r["file_hash"]: r["decision"] for r in rows}
-
-
 def items(db) -> list[dict]:
     """What arrived, newest first, then (on the demo company) the sample emails. Each item has key, sample,
     received_at, sender, subject, body, file_name, file_hash, note, po_refs, forwarding_code (Gmail's confirmation
@@ -157,11 +151,24 @@ def items(db) -> list[dict]:
             "subject": r["subject"], "body": r["body"], "file_name": r["file_name"], "file_hash": r["file_hash"],
             "note": r["note"], "po_refs": [p for p in (r["po_refs"] or "").split(",") if p]} for r in rows]
     samples = [] if company_data.company(db)["uses_own_data"] else [dict(s) for s in _sample_emails()]
-    decisions = _decisions(db)
+    decisions = store.decisions_by_hash(db)
     for item in own + samples:
         item["status"] = STATUS.get(decisions.get(item["file_hash"]), "New")
         item["forwarding_code"] = None if item["sample"] else forwarding_code(item["sender"], item["subject"])
     return own + samples
+
+
+def unprocessed(db) -> list[dict]:
+    """Received emails (not the samples) whose PDF hasn't been processed yet, newest first, each file once: what
+    Run all new runs."""
+    out, seen = [], set()
+    for item in items(db):
+        if item["sample"] or item["status"] != "New" or not item["file_hash"] or item["note"] or item["forwarding_code"]:
+            continue
+        if item["file_hash"] not in seen:
+            seen.add(item["file_hash"])
+            out.append(item)
+    return out
 
 
 def pdf(db, key: str) -> bytes | None:

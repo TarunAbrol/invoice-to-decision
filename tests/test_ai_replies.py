@@ -33,7 +33,7 @@ def test_an_unexpected_error_during_a_run_shows_a_plain_message(tmp_path, monkey
     from streamlit.testing.v1 import AppTest
 
     from engine import workspace
-    from ui.tabs import process
+    from ui import batch
 
     from conftest import ROOT
 
@@ -41,7 +41,7 @@ def test_an_unexpected_error_during_a_run_shows_a_plain_message(tmp_path, monkey
         raise TypeError("something the engine did not expect")
 
     monkeypatch.setattr(workspace, "WORKSPACES", tmp_path)
-    monkeypatch.setattr(process, "run", broken_run)
+    monkeypatch.setattr(batch, "run", broken_run)    # every run goes through ui/batch.py
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
     app.run()
     next(b for b in app.button if b.label == "Run process").click().run()
